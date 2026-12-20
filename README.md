@@ -38,4 +38,4 @@ Choose **Try radius 1.05** at 60°. Look at the ACF decay and spectral concentra
 
 ## License
 
-[MIT](LICENSE) © 2026 Moinak Ghosh
+Copyright 2026 Moinak Ghosh. Licensed under the [Apache License, Version 2.0](LICENSE).

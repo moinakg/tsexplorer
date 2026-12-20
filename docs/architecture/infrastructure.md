@@ -25,7 +25,7 @@ Assumptions for the MVP:
 - Occasional restarts and loss of in-memory session state are acceptable. This is not initially a high-availability service.
 - Larger model searches, bootstrap experiments and production-scale telemetry analysis are later features with separate compute budgets.
 
-Project code is distributed under the [MIT License](../../LICENSE). Sizing remains provisional until load testing.
+Project code is distributed under the [Apache License, Version 2.0](../../LICENSE). Sizing remains provisional until load testing.
 
 ## 2. Hosting and monthly cost comparison
 
