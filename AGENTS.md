@@ -20,3 +20,5 @@ Build an interactive, open-source time-series teaching tool in R Shiny. Work in 
 ## Planning references
 
 Read docs/product/mvp-feature-set.md for intended scope and docs/architecture/high-level-design.md for module boundaries. Consult docs/architecture/infrastructure.md for hosting and recovery decisions. These documents include planned features. Check the current implementation before describing a feature as available.
+
+Start a new session with [development status](docs/development-status.md). Check the [roadmap](docs/roadmap.md) for sequencing and the [decision records](docs/decisions/README.md) for rationale. When an increment changes the handoff, update the status with what works, checks actually run, unresolved issues and the next small step. Keep proposed work separate from verified behavior.

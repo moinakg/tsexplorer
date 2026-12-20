@@ -31,6 +31,9 @@ Choose **Try radius 1.05** at 60°. Look at the ACF decay and spectral concentra
 
 ## Project documents
 
+- [Development status and next steps](docs/development-status.md)
+- [Roadmap](docs/roadmap.md)
+- [Decision records](docs/decisions/README.md)
 - [MVP feature set](docs/product/mvp-feature-set.md)
 - [High-level design and module map](docs/architecture/high-level-design.md)
 - [Infrastructure decisions](docs/architecture/infrastructure.md)
