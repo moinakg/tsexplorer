@@ -13,27 +13,87 @@ canvas {width:100%;height:185px;display:block}
 #plane {height:auto;aspect-ratio:1;touch-action:none;cursor:grab;max-width:340px;margin:auto}
 button {background:#fff;border:1px solid #bacbd5;padding:8px 14px;border-radius:8px;font-weight:500}
 button:hover {background:#ebf6f5}
-#fresh,#addPath {color:white;background:#006c66;border-color:#006c66}
+#fresh,.batch button {color:white;background:#006c66;border-color:#006c66}
 label {display:block;margin:14px 0;font-weight:500}
 output {float:right;color:#00726c;padding:0;font-variant-numeric:tabular-nums}
 input[type=range] {width:100%;accent-color:#00726c;margin-top:8px}
 #eq {font:18px Georgia;margin:10px 0 18px}
 #metrics,#status {color:#006c66;font-weight:500}
 .legend {justify-content:flex-start;margin:20px 0 10px;font-size:13px}
-.legend span:before {content:'';display:inline-block;width:20px;vertical-align:middle;border-top:3px solid #5062bf;margin-right:6px}
-.legend span:nth-child(2):before {border-color:#007970}
-.legend span:last-child:before {border-top:2px dashed #bf651b}
+.legend span:before {content:'';display:inline-block;width:20px;vertical-align:middle;border-top:2px solid #5062bf;margin-right:6px}
+.legend span:nth-child(2):before {border-top:3px solid #007970}
+.legend span:nth-child(3):before {border-top:2px dashed #bf651b}
+.legend span:last-child:before {border-top:2px dotted #7944a6}
+#spectralSummary {font-size:13px}
+#metrics {font-size:14px}
 @media(max-width:900px){.pair{grid-template-columns:1fr}}
 @media(max-width:670px){.layout{grid-template-columns:1fr}main{padding:0}.toolbar{margin-bottom:16px}}
 .guide {margin-top:18px;border-top:1px solid #dbe3ea;padding-top:14px;font-size:14px}
 .guide p:last-child {margin-bottom:0}
-#roots {width:100%;font-variant-numeric:tabular-nums;margin-bottom:10px}
-#roots th,#roots td {padding:6px;text-align:right;border-bottom:1px solid #dbe3ea}
-#roots th {font-size:13px;color:#52687a;background:#f3f6f8}
-#roots th:first-child,#roots td:first-child {text-align:left}
-@media(max-width:500px){#roots {font-size:12px}#roots th,#roots td {padding:4px;overflow-wrap:anywhere}}
+:is(#roots,#moments,#spectralSummary) {width:100%;font-variant-numeric:tabular-nums;margin-bottom:10px}
+:is(#roots,#moments,#spectralSummary) th,:is(#roots,#moments,#spectralSummary) td {padding:6px;text-align:right;border-bottom:1px solid #dbe3ea}
+:is(#roots,#moments,#spectralSummary) th {font-size:13px;color:#52687a;background:#f3f6f8}
+:is(#roots,#moments,#spectralSummary) th:first-child,:is(#roots,#moments,#spectralSummary) td:first-child {text-align:left}
+@media(max-width:500px){:is(#roots,#moments,#spectralSummary) {font-size:12px}:is(#roots,#moments,#spectralSummary) th,:is(#roots,#moments,#spectralSummary) td {padding:4px;overflow-wrap:anywhere}}
 .overlay {margin-top:18px}
 #paths {height:clamp(220px,26vw,320px);margin:10px 0}
 #pathCount {color:#253786;font-weight:600}
 #clearPaths {font-size:13px;padding:5px 10px}
 #clearPaths:disabled {opacity:.5;cursor:default;background:white}
+.overlay label {margin:0}
+#pathScale {padding:5px 8px;border:1px solid #bacbd5;border-radius:8px;background:white}
+#pathSD {font-variant-numeric:tabular-nums;color:#006c66}
+#outside:not(:empty) {margin-top:10px;font-size:13px;color:#95470c}
+.batch {display:flex;gap:8px}
+.batch button:disabled,#fresh:disabled {opacity:.55;cursor:default}
+#capacity:not(:empty) {font-size:14px;margin-top:10px;color:#52687a}
+.layers {display:flex;flex-wrap:wrap;gap:8px 18px;margin:16px 0 6px}
+.layers label {display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.layers input {margin:0;accent-color:#006c66}
+.layers span {width:22px;border-top:2px solid #253786}
+.layers .average {border-color:#c34d00;border-width:3px}
+.layers .band {border:0;background:rgba(222,112,26,.23);height:12px}
+.layers .zero {border-top:2px dashed #004b40}
+.layers .bounds {border-top:2px dotted #007970}
+.layers label:has(:disabled) {color:#657887}
+summary {cursor:pointer;color:#006c66;font-weight:600}
+details p {margin-top:10px}
+.pathPlot {position:relative;margin:10px 0}
+#paths {margin:0}
+#cursorTrack {position:absolute;inset:12px 16px 30px 54px;cursor:ew-resize;touch-action:pan-y}
+#cursor {position:absolute;top:0;bottom:0;border-left:2px solid #193349;box-shadow:0 0 0 1px #ffffffb0}
+#cursor:before {content:"";position:absolute;left:-6px;top:-5px;width:10px;height:10px;background:#193349;border-radius:50%}
+.distribution {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:24px;align-items:center;margin:14px 0}
+.overlay .timeChoice {display:flex;align-items:center;gap:8px;margin:8px 0 14px}
+.timeChoice output {min-width:3ch}
+.timeChoice input[type=range] {margin:0;min-width:0;flex:1}
+#histogram {height:210px}
+.densityToggle {color:#006c66;accent-color:#006c66}
+#tails {color:#95470c}
+@media(max-width:800px){.distribution{grid-template-columns:minmax(0,1fr);gap:10px}}
+#spectralControls {margin-top:16px;padding:0;border:0;min-width:0;font-size:13px}
+#spectralControls legend {font-size:15px;color:inherit;font-weight:600;margin-bottom:10px;padding-bottom:6px}
+#spectralControls label {margin:0}
+#spectralControls select {display:block;width:100%;padding:5px 8px;border:1px solid #bacbd5;border-radius:8px;background:white;margin-top:4px}
+.spectralOptions {display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:16px}
+.spectralLayers {display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;accent-color:#006c66}
+.spectralLayers input {vertical-align:middle;margin:0}
+#spectralControls:disabled {opacity:.65}
+@media(max-width:940px){.spectralOptions{grid-template-columns:1fr auto;gap:10px}.smoothing{grid-column:1/-1}}
+#spectrumGuide h3 {font-size:15px;font-weight:600;line-height:1.4;margin:16px 0 4px}
+#spectrumGuide p {margin:0;line-height:1.55}
+.varianceFormula {margin:10px 0;padding:8px;background:#f3f6f8;text-align:center;font:20px Georgia,serif}
+.integral {display:inline-block;position:relative;font-size:32px;padding-right:24px;vertical-align:middle}
+.integral sup,.integral sub {position:absolute;left:14px;font-size:13px;line-height:1}
+.integral sup {top:0}
+.integral sub {bottom:0}
+#spectrumGuide ul {padding-left:20px;margin:6px 0}
+#spectrumGuide li {margin:6px 0}
+#spectrumGuide a {color:#006c66;text-decoration:underline;text-underline-offset:2px}
+.presetChoices,#steps {display:flex;flex-wrap:wrap;gap:6px}
+#experiments button {padding:6px 10px;font-size:13px}
+.presetChoices button[aria-pressed=true] {color:white;background:#006c66}
+#experiments button[aria-disabled=true] {opacity:.55;cursor:default}
+#exercise {margin-top:12px;padding:12px;background:#f3f6f8;border-radius:8px}
+#exercise p {margin:6px 0 10px}
+#exercise #question {margin:10px 0 0;font-weight:600}
