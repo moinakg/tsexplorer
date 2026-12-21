@@ -2,7 +2,10 @@
 experiment <- function(radius, angle, seed) {
   theta <- angle * pi / 180
   phi <- c(2 * cos(theta) / radius, -1 / radius^2)
-  result <- list(radius = radius, angle = angle, seed = seed, phi = phi)
+  root <- radius * exp(1i * theta)
+  result <- list(radius = radius, angle = angle, seed = seed, phi = phi,
+                 rootReal = Re(root), rootImag = Im(root),
+                 reciprocal = 1 / radius, frequency = theta / (2 * pi))
   if (radius <= 1) return(result)
 
   # Keep innovations identical across parameter edits, even near the boundary.
@@ -10,7 +13,7 @@ experiment <- function(radius, angle, seed) {
   burn <- 1500L
   set.seed(seed)
   series <- tail(as.numeric(filter(rnorm(n + burn), phi, method = "recursive")), n)
-  result$trace <- head(series, 120)
+  result$trace <- series
   result$acf <- as.numeric(acf(series, lag.max = 30, plot = FALSE)$acf)
   result$rho <- unname(ARMAacf(ar = phi, lag.max = 30))
 

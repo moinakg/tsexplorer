@@ -5,6 +5,8 @@ $(function () {
   const grid = "#d7e1e7";
   let seed = 35, result, dragging = false;
 
+  const paths = new Map();
+
   function surface(id) {
     const canvas = el(id), w = canvas.clientWidth, h = canvas.clientHeight;
     canvas.width = w * devicePixelRatio;
@@ -35,6 +37,7 @@ $(function () {
     el("aval").value = angle.value + "°";
     line([[0,m],[w,m]]);
     line([[m,0],[m,w]]);
+    text("Unit circle", 2, 14, "left");
     text("Re",w-10,m-8);
     text("Im",m+15,14);
     text("1",m+u+6,m+16);
@@ -65,23 +68,52 @@ $(function () {
     return (points,...style) => line(points.map(([x,y]) => [X(x),Y(y)]),...style);
   }
 
+  function drawPaths() {
+    const count = paths.size;
+    el("clearPaths").disabled = count < 2;
+    el("pathCount").textContent = count === 1 ? "1 realization" : count + " realizations";
+    if (!count) return;
+
+    let limit = 0;
+    for (const values of paths.values()) {
+      limit = Math.max(limit, Math.ceil(Math.max(...values.map(Math.abs))));
+    }
+    const plot = axes("paths", 1, 500, -limit, limit, [1, 100, 200, 300, 400, 500]);
+    const faded = "rgba(80,98,191," + Math.min(.38, 1 / Math.sqrt(count)) + ")";
+    for (const [key, values] of paths) {
+      const latest = key === result.seed;
+      plot(values.map((v,i) => [i+1,v]), latest ? "#253786" : faded, latest ? 1.6 : 1);
+    }
+  }
+
   function render() {
     geometry();
     if (!result) return;
-    const {phi,trace,acf,rho,estimate,radius:r,angle:a,theory:density} = result;
+    drawPaths();
+    const {phi,acf,rho,estimate,radius:r,angle:a,theory:density} = result;
+    const {rootReal, rootImag, reciprocal, frequency} = result;
+    const rows = el("roots").tBodies[0];
+    rows.replaceChildren();
+    for (const sign of ["+", "−"]) {
+      const row = rows.insertRow();
+      row.insertCell().textContent = rootReal.toFixed(3) + " " + sign + " " + rootImag.toFixed(3) + "i";
+      row.insertCell().textContent = reciprocal.toFixed(4);
+      row.insertCell().textContent = sign + frequency.toFixed(4);
+    }
     el("eq").textContent = "Xₜ = " + phi[0].toFixed(3) + " Xₜ₋₁ − " +
       Math.abs(phi[1]).toFixed(3) + " Xₜ₋₂ + aₜ";
     el("seed").textContent = "Seed " + result.seed;
     el("status").textContent = r > 1 ? "Stationary" :
       r === 1 ? "Unit roots" : "Roots inside the unit circle";
     if (r <= 1) {
-      for (const id of ["trace","acf","spec"]) {
+      for (const id of ["trace","acf","spec","paths"]) {
         const p = surface(id);
         p.text("Stationary view paused",p.w/2,p.h/2);
       }
       el("metrics").textContent = "Move the roots outside the circle to resume.";
       return;
     }
+    const trace = result.trace.slice(0,120);
     const limit = Math.ceil(Math.max(...trace.map(Math.abs)));
     const time = axes("trace",1,120,-limit,limit,[1,30,60,90,120]);
     time(trace.map((v,i) => [i+1,v]),sample,1.6);
@@ -93,20 +125,31 @@ $(function () {
     const freq = axes("spec",0,.5,low,high,[0,.25,.5]);
     freq(estimate.map((v,i) => [(i+1)/500,v]),sample,1.3);
     freq(density.map((v,i) => [i/1000,v]),theory,2);
-    freq([[a/360,low],[a/360,high]],marker,1.7,[4,3]);
+    freq([[frequency,low],[frequency,high]],marker,1.7,[4,3]);
     el("metrics").textContent = "Root period " + (360/a).toFixed(2) +
-      " observations · Decay factor " + (1/r).toFixed(3) + " per lag";
+      " observations · Decay factor " + reciprocal.toFixed(3) + " per lag";
   }
 
-  function send() {
+  function send(priority = "immediate") {
     geometry();
-    Shiny.setInputValue("model",{r:+radius.value,a:+angle.value,s:seed});
+    Shiny.setInputValue("model",{r:+radius.value,a:+angle.value,s:seed}, {priority});
   }
-  Shiny.addCustomMessageHandler("result", data => {result = data; render();});
-  $(document).on("shiny:connected",send);
-  radius.oninput = angle.oninput = send;
+  Shiny.addCustomMessageHandler("result", data => {
+    if (!result || result.radius !== data.radius || result.angle !== data.angle ||
+        data.seed < result.seed) paths.clear();
+    if (data.trace) paths.set(data.seed, data.trace);
+    result = data;
+    render();
+  });
+  el("clearPaths").onclick = () => {
+    paths.clear();
+    paths.set(result.seed, result.trace);
+    drawPaths();
+  };
+  $(document).on("shiny:connected",() => send());
+  radius.oninput = angle.oninput = () => send();
   el("reset").onclick = () => {radius.value=1.25; angle.value=60; seed=35; send();};
-  el("fresh").onclick = () => {seed++; send();};
+  el("addPath").onclick = el("fresh").onclick = () => {seed++; send("event");};
   el("closer").onclick = () => {radius.value=1.05; send();};
   function move(event) {
     const rect = plane.getBoundingClientRect();
