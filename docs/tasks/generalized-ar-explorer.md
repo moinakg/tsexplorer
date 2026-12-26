@@ -30,6 +30,34 @@ After reviewing a phase, use the same prompt with the next phase number. To resu
 5. Record changes, checks run, failures, skipped checks, unresolved issues and the next small step in [development status](../development-status.md). Update relevant design notes. Check off the phase above only when its acceptance checks pass. A checked box records implementation completion, not approval to start the next phase.
 6. Report changed files, test results and how to try the change. **Stop for review after each phase.** Do not start another phase, commit or push unless the user explicitly requests it.
 
+## Review issues for Codex
+
+These findings refer to [the three-process baseline](https://github.com/moinakg/tsexplorer/commit/5ca81563eaf0d732c5f0a623dd278b936b8b64be). Recheck each against the working tree before editing. Check off an item only after its verification passes and record the evidence in [development status](../development-status.md). Issues 1 and 2 belong to Phase 1. Issues 3 and 4 are follow-ups and do not block Phase 1.
+
+### 1. Preserve paired random inputs when burn-in changes
+
+- [ ] **Phase 1 · Reproducibility risk.** In [R/simulation.R](../../R/simulation.R), the burn-in determines which draws become retained shocks and which draw supplies Z. An adaptive burn-in could silently change both comparison processes during a root edit.
+- **Check:** Hold seed 35 and length 500 fixed. Compare burn-ins of 1,500 and 3,000, then repeat with a different AR order. Compare the retained shocks, Z, walk and random-level values exactly. Only the AR output may respond to the altered filter or history.
+- **Done when** the [paired simulation requirements](#preserve-the-three-paired-processes) pass, including the original seed-35 fixture and batch equivalence.
+
+### 2. A redundant model request drops pending batch paths
+
+- [ ] **Phase 1 · Reproduced defect.** In [www/lab.js](../../www/lab.js), a same-model request can advance the revision while a batch is in flight. The browser then ignores the batch response.
+- **Reproduce:** Start at radius 1.05 with seed 35 alone. Delay the +50 response and click Try radius 1.05 again. The original handlers retain only seeds 35 and 85.
+- **Done when** the [request-ordering regression test](#protect-pending-batches-from-redundant-requests) retains all 51 seeds once each and stale replies cannot undo Reset or a genuine root edit.
+
+### 3. Plot and cursor code assumes 500 observations
+
+- [ ] **Before enabling variable-length controls · UI limitation.** [www/lab.js](../../www/lab.js) uses 499 for cursor positions and 500 for axes, bounds and lesson jumps. [app.R](../../app.R) also sets fixed slider limits and captions. The 500-path capacity is a separate setting.
+- **Action:** Keep the Phase 1 UI at 500 observations. When exposing variable length, derive N from the retained series. Update axes, frequency grids, cursor mapping, slider bounds, histogram references, labels and lesson shortcuts together. Keep the ensemble size M independent of N.
+- **Done when** short, default and long paths (for example N = 100, 500 and 1,000) select observations 1 and N at the plot edges, all synchronized readouts agree, shortcuts stay in range and the path cap is unchanged.
+
+### 4. Separate root editing from the growing browser controller
+
+- [ ] **Phase 3 · Maintainability.** [www/lab.js](../../www/lab.js) coordinates root dragging, rendering, lessons, ensemble state and Shiny requests. Adding multiple factor types here would make edits harder to isolate.
+- **Action:** As the factor editor lands, extract root geometry, hit testing and input handling into `www/roots.js`. Keep one owner for shared state, revisions and outgoing model requests. Load the module through the existing asset helper in [app.R](../../app.R). Defer unrelated extractions.
+- **Done when** dragging either conjugate, editing a real root, keyboard input and Reset work without duplicate event handlers or redundant requests. Rerun the batch regression and check path pinning and spectral edits.
+
 ## Phase 1 — Generalized AR(p) computational engine
 
 **Deliverable** — Add `R/ar_model.R` and use it behind the current AR(2) workflow. Preserve the UI, message fields, seed behavior and opening plots. First identify hard-coded AR(2) assumptions in [model.R](../../model.R), [app.R](../../app.R), [lab.js](../../www/lab.js) and the tests.
