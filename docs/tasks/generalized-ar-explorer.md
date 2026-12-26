@@ -193,12 +193,46 @@ Run `Rscript tests/check.R`, `node tests/selection.js`, `node tests/request-orde
 
 ## Phase 3 — Real roots and AR(1)
 
-**Deliverable** — Introduce a factor editor for one real root, two real roots or a conjugate pair. Keep the existing pair as the default. Limit the UI to order two during this phase.
+**Deliverable** — Support one real root, two real roots or a complex conjugate pair in Stochastic Process Explorer. Keep Root Geometry as the panel title, the original AR(2) pair as the default and the interactive order limit at two. Preserve Phase 2’s general R engine and factor protocol.
 
-- Provide Add real root, Add conjugate pair, select and remove actions. Show the derived order and each factor's signed root or radius, angle and reciprocal. Keep at least one factor.
-- Constrain real-root drags to the real axis. Allow explicit sign selection and positive magnitude so crossing zero never creates an invalid root. Support exact numeric entry and keyboard operation alongside sliders.
-- Preserve conjugacy when dragging either complex root. Keep both axes equally scaled. Show boundary and inside-circle states clearly and clear invalid stationary results.
-- Support selecting coincident factors from the factor list. Preserve the identity of a selected factor during edits.
+Use [dcc28f3](https://github.com/moinakg/tsexplorer/commit/dcc28f38c38728d7f3d5ea936a625e0024bdd6bb) as the review baseline. Work through 3A–3E in order. Leave a runnable app after each increment. When asked for one increment, complete its checks, update [development status](../development-status.md) and stop there. Keep the Phase 3 checklist open until all five pass.
+
+### Phase 2 review findings
+
+| Finding | Reproduction or risk | Address in |
+| --- | --- | --- |
+| 1. Delayed spectral error | An earlier error arriving during the 75 ms debounce can revert a new Parzen lag of 75 to 50. | 3E |
+| 2. Pair-only rendering | Real-root replies omit the conjugate-only fields. Formatting undefined values throws, and the equation currently forces a negative second coefficient. | 3A and 3D |
+| 3. Configuration dead end | With a maximum order of two and a minimum of one factor, add/remove alone cannot replace the opening pair with a real root. | 3B and 3C |
+| 4. Near-unit burn-in | The legacy 1,500-step history may be insufficient for finer radius inputs such as 1.0001. | 3B and 3E |
+
+### 3A — Extract the root editor and generalize rendering
+
+- [ ] Load `www/roots.js` through `asset_url()` in [app.R](../../app.R) before [lab.js](../../www/lab.js). Move geometry, hit testing and root input handling there. Keep one owner for shared state and outgoing requests. Reuse [model-requests.js](../../www/model-requests.js) for revisions, model identity and pending batches. Keep the visible controls unchanged in this increment.
+- Consume the ordered factor collection from [model.R](../../model.R). Normalize scalar AR(1) coefficients and positions to arrays at the browser boundary. Preserve intermediate zeros and signed coefficients. Derive markers and table rows per factor instead of assuming two conjugate rows. Show signed real roots and reciprocals, or radius, signed angles and reciprocal magnitude for a pair.
+- Remove unconditional access to pair-only fields throughout rendering, including spectrum markers and decay text. Handle absent frequencies, periods and empty peak results. Keep axes equally scaled and preserve conjugacy when dragging either member.
+- **Check** — Exercise actual rendering code with an AR(1) scalar 0.8, opposite real roots with coefficients [0, 0.64], repeated roots, a conjugate pair and paused results. Assert correct rows, no exceptions and no nonfinite canvas coordinates. Verify the opening plots, badge and one request per committed edit.
+
+### 3B — Add a configuration selector and AR(1) controls
+
+- [ ] Add a keyboard-accessible selector for **One real root**, **Two real roots** and **Complex conjugate pair**. Enable the single and pair choices now. Enable the two-real-root choice in 3C. Replace the factor collection atomically, with no empty or over-order intermediate request.
+- Use +1.25 for a new single root and radius 1.25 at ±60° for the opening pair. Retain the accepted seed on configuration edits. A genuine model change starts a fresh ensemble. Pure selection or display changes preserve paths and pins.
+- Constrain real-root drags to the real axis. Provide explicit sign selection, positive magnitude, synchronized slider and numeric entry, and keyboard controls. Prevent zero and invalid intermediate submissions. Show inside, boundary and outside states for both signs. Clear unavailable stationary outputs while keeping geometry editable.
+- **Precision policy** — Retain magnitudes 0.80–1.80 in 0.01 steps and pair angles 15–165° in whole degrees. Apply the same rules to dragging, sliders, numeric entry and server-side editor validation. Explain off-step inputs. Keep the general engine independent of editor precision. Preserve the original pair’s 1,500-step baseline and use the existing adaptive policy for real factors. If finer entry is introduced later, validate persistence-based burn-in before allowing it, preserving retained shocks and Z.
+- **Check** — Switch directly from the opening pair to AR(1) and back. Test ±1.25, ±1.01, ±1, ±0.99, zero and an off-step magnitude of 1.0001. Verify φ = 1/r, ρ(k) = φᵏ and γ(0) = σ²/(1−φ²) for stationary AR(1). Confirm the badge, pause, recovery and Reset.
+
+### 3C — Edit two real roots independently
+
+- [ ] Enable every transition among the three configurations. Provide Add real root, Add conjugate pair, select and remove actions wherever legal. Offer direct replacement through the selector when an addition or removal would violate the order limits.
+- Preserve a retained factor’s ID when adding or removing its neighbor. Let learners select coincident roots separately from the list and identify the active factor by label as well as color. Keep drag ownership stable through overlap and crossing.
+- **Check** — Traverse all six directed transitions. Move two roots together, separate them and cross them. Confirm IDs, order and multiplicity. Test opposite signs, repeated factors and one invalid stationary root. Reordering or selecting factors during a delayed +50 must preserve the batch, existing paths and pinned seed.
+
+### 3D — Generalize equations, frequency markers and lessons
+
+- [ ] Format the lag polynomial and difference equation from the full coefficient vector. Respect each sign, suppress negative zero and keep lag indices when omitting zero terms. For roots +1.25 and −1.25, verify Φ(B) = 1 − 0.64B² and Xₜ = 0.64Xₜ₋₂ + aₜ. The badge must still read AR(2).
+- Show per-factor decay magnitudes and system frequencies. Positive real roots correspond to zero frequency with no finite period, negative real roots to 0.5 cycles per observation with period 2, and a conjugate pair to ±θ/360 for θ in degrees. Keep the nonnegative system markers distinct from the strongest theoretical spectral peak and sample estimate. Leave the full multi-peak display to Phase 7.
+- Update active-model labels, ensemble comparisons, hints, accessibility text and explanations. Keep the upper badge tied to the accepted AR model when the lower process changes. Explain positive persistence, alternation and repeated roots. Show conjugacy guidance only when applicable.
+- Add the presets below. Existing pair-specific spectral exercises must restore their complete pair configuration when invoked from real-root modes. Reset must restore the full opening collection, seed 35, Parzen lag 50 and default views. Avoid mutating only the first factor.
 
 | Preset | Lag roots | Lesson |
 | --- | --- | --- |
@@ -210,7 +244,15 @@ Run `Rscript tests/check.R`, `node tests/selection.js`, `node tests/request-orde
 | Repeated root | +1.25 twice | Repeated-root behavior |
 | Original AR(2) | Radius 1.25, angles ±60° | Damped oscillation |
 
-**Acceptance** — For AR(1), verify φ = 1/r, ρ(k) = φᵏ and γ(0) = σ²/(1−φ²). Check spectral concentration at zero and Nyquist for positive and negative φ respectively. Verify repeated-root selection, linked plots and Reset.
+**Check** — Run every preset from a different configuration. Verify equations, signs, AR(1) maxima at zero or Nyquist, both endpoint markers for opposite roots, linked diagnostics, ensemble state and the original guided experiments.
+
+### 3E — Fix spectral edit ordering and complete regression checks
+
+- [ ] Invalidate older spectral edits immediately when the user changes method or bandwidth, before the debounce timer fires. Capture the intended selection and edit ID for dispatch. Check model revision, edit ID and current selection before applying either a success or a failure. Only a current failure may restore the last accepted settings. Keep genuine error recovery and retry available.
+- **Regression** — Begin with accepted Parzen lag 50 and an older edit in flight. Move the slider to 75. Deliver the old failure within 75 ms, then flush the timer. Assert the displayed and dispatched lag remains 75. Repeat with a stale success, a method switch and Reset. Test a current failure separately. Use controlled timers or deterministic handlers.
+- Run `Rscript tests/check.R`, `node tests/selection.js`, `node tests/request-ordering.js`, new renderer and spectral tests, and `node --check` on changed scripts. Verify the seed-35 fixture, paired shocks, walk and Z, near-unit initialization, stale-response rejection and absence of duplicate listeners.
+- In live Shiny, check all configurations at desktop and narrow widths. Exercise keyboard-only navigation, numeric validation, dragging, pinning, +10, +50, Keep latest only, boundary recovery, all lower views and Reset. Record touch and screen-reader checks separately if available.
+- Update the README, relevant design notes and development status with verified behavior, commands, failures and skipped checks. Mark completed checklist items only after verification. **Stop for review before Phase 4.**
 
 ## Phase 4 — AR(3) and mixed dynamics
 
