@@ -1,5 +1,6 @@
 library(shiny)
 source("model.R", local = TRUE)
+source("R/model_requests.R", local = TRUE)
 
 panel <- function(id, title, caption) {
   tags$section(tags$h2(title), tags$canvas(id = id, role = "img",
@@ -217,6 +218,9 @@ ui <- fluidPage(
         tags$label("Angle ", tags$output(id = "aval"),
           tags$input(id = "angle", type = "range", min = 15, max = 165, step = 1, value = 60)),
         div(id = "status", role = "status"), div(id = "eq"),
+        div(id = "modelFailure", hidden = "hidden",
+          tags$p(id = "failureMessage", role = "alert"),
+          tags$button(id = "retryModel", "Retry")),
         tags$button(id = "closer", "Try radius 1.05"),
         div(class = "guide",
           tags$p(tags$strong("The unit circle"), " marks distance 1 from the origin. Each green line runs from the origin to a root. Both lengths must exceed 1 for a stationary causal simulation."),
@@ -241,6 +245,7 @@ ui <- fluidPage(
             tags$tr(tags$th(scope = "row", "Theoretical peak"), tags$td(), tags$td()),
             tags$tr(tags$th(scope = "row", id = "estimateLabel"), tags$td(), tags$td()))),
         div(id = "metrics"),
+        div(id = "spectrumError", role = "alert"),
         spectrum_controls,
         spectrum_guide,
         spectral_experiments,
@@ -352,33 +357,16 @@ ui <- fluidPage(
 
 server <- function(input, output, session) {
   current <- reactiveVal(NULL)
-  valid_spectrum <- function(s) {
-    is.list(s) && is.character(s$method) && length(s$method) == 1L &&
-      is.numeric(s$width) && length(s$width) == 1L &&
-      switch(s$method, raw = s$width == 0, daniell = s$width %in% seq(1, 51, 2),
-             parzen = , bartlett = s$width %in% 5:200, FALSE)
-  }
   observeEvent(input$model, {
-    m <- input$model
-    valid <- function(x, low, high) is.numeric(x) && length(x) == 1 &&
-      is.finite(x) && x >= low && x <= high
-    req(valid(m$r, .8, 1.8), valid(m$a, 15, 165), valid(m$s, 1, 1e8))
-    req(valid(m$count, 1, 50), m$count %in% c(1, 10, 50), m$s >= m$count,
-        valid(m$revision, 1, 1e9))
-    req(valid_spectrum(m))
-    data <- experiment(round(m$r, 2), round(m$a), as.integer(m$s), as.integer(m$count),
-                       m$method, m$width)
-    current(list(revision = m$revision, trace = data$trace))
-    data$revision <- m$revision
+    data <- model_response(input$model)
+    current(if (!is.null(data$trace)) list(revision = data$revision, trace = data$trace) else NULL)
     session$sendCustomMessage("result", data)
   })
   observeEvent(input$spectralEdit, {
     edit <- input$spectralEdit
-    saved <- current()
-    req(valid_spectrum(edit), !is.null(saved$trace), identical(saved$revision, edit$revision))
-    estimate <- spectral_estimate(saved$trace, edit$method, edit$width)
-    session$sendCustomMessage("spectralResult", list(revision = saved$revision,
-      method = edit$method, width = edit$width, spectrum = estimate))
+    data <- spectral_response(edit, current())
+    if (is.list(edit) && finite_number(edit[["editId"]])) data$editId <- edit$editId
+    session$sendCustomMessage("spectralResult", data)
   })
 }
 shinyApp(ui, server)

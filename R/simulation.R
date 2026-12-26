@@ -34,12 +34,11 @@ ar_burn_in <- function(roots) {
 
 # AR-specific scaling and filtering leave both comparison paths unchanged.
 simulate_paths <- function(seed, phi, n = 500L, burn = NULL, innovation_variance = 1) {
-  roots <- ar_stationary_roots(phi)
-  ar_check_variance(innovation_variance)
-  if (is.null(burn)) burn <- ar_burn_in(roots)
+  model <- ar_inputs(phi, innovation_variance)
+  if (is.null(burn)) burn <- ar_burn_in(model$roots)
   inputs <- paired_inputs(seed, n, burn)
-  innovations <- c(inputs$history, inputs$shocks) * sqrt(innovation_variance)
-  series <- stats::filter(innovations, phi, method = "recursive")
+  innovations <- c(inputs$history, inputs$shocks) * sqrt(model$innovation_variance)
+  series <- stats::filter(innovations, model$phi, method = "recursive")
   ar <- tail(as.numeric(series), n)
   if (any(!is.finite(ar))) stop("Nonfinite AR simulation")
   list(ar = ar, walk = cumsum(inputs$shocks),

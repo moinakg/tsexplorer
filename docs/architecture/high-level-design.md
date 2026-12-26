@@ -16,6 +16,16 @@ The runtime and host decisions are recorded in [infrastructure.md](infrastructur
 
 Time Series Explorer is the project name. Root Geometry is the editing panel. The upper model badge counts coefficients from each accepted result, including zero intermediate lags. It stays visible when simulation pauses. Other processes in the lower workspace do not change this label.
 
+### Shared root factors
+
+The page sends an ordered list of factors with unique text IDs. A real factor carries a signed root. A conjugate pair carries a radius and an angle in degrees. [R/root_factors.R](../../R/root_factors.R) constructs the lag polynomial directly and retains the supplied order, roots with multiplicity, positions, derived coefficients, model order, stationarity and innovation variance. For reproducible arithmetic, R multiplies a separate copy of the polynomial terms in order of degree, root magnitude and angle. Positive and negative real roots use 0° and 180° respectively. IDs and display order stay attached to the original factors and roots. Each calculation and each simulated path uses this same model. Coefficient-only calls still recover roots.
+
+[R/model_requests.R](../../R/model_requests.R) validates the request independently of any client-derived fields. The page uses 500 observations, 1, 10 or 50 paths per request, positive integer seeds up to 100 million, root magnitudes from 0.8 to 1.8 and pair angles from 15° to 165°. The request layer permits orders up to four for fixtures. The visible editor sends only pair A. The single-pair lesson keeps 1,500 history steps. Other configurations use the automatic history below, with fixed retained shocks and level.
+
+The browser compares sorted copies of the mathematical terms including duplicates, signed roots, full-precision pair parameters and innovation variance. It preserves IDs and display order separately. Length must match independently. Reordering cannot supersede a pending batch. An explicit addition advances the seed only on success. Reset always replaces the ensemble.
+
+Validation and numerical failures carry the request revision, category and a message. A numerical failure retains the classification. The browser hides stale results while leaving the geometry editable. Retry repeats the failed action with a fresh revision. The server clears the saved trace on a pause or failure. Spectral edits require a matching revision and carry their own edit ID to reject obsolete replies. Missing theoretical peaks have no marker and show unavailable frequency and period.
+
 ### Finite AR engine
 
 [R/ar_model.R](../../R/ar_model.R) works with arbitrary finite orders. The visible editor still uses one conjugate pair. For lag roots zⱼ, multiply (1 − B/zⱼ) and negate all coefficients after the constant term. The displayed roots are zeros of the lag polynomial. Their reciprocals set the decay and oscillation of the recursion. Real filters require conjugate pairs. Construction pairs complex roots to relative tolerance 10⁻¹², then uses real quadratic factors.

@@ -1,6 +1,7 @@
 # Finite causal AR processes. The roots are zeros of 1 - sum(phi[k] B^k).
 # Their reciprocals are the decay multipliers, not the plotted coordinates.
 source("R/simulation.R", local = TRUE)
+source("R/root_factors.R", local = TRUE)
 
 ar_real_vector <- function(x) {
   if (!is.numeric(x) || !is.null(dim(x)) || !length(x) || any(!is.finite(x)))
@@ -39,6 +40,17 @@ ar_pair_coefficients <- function(radius, theta) {
   c(2 * cos(theta) / radius, -1 / radius^2)
 }
 
+ar_multiply <- function(polynomial, factor) {
+  product <- numeric(length(polynomial) + length(factor) - 1L)
+  for (k in seq_along(factor)) {
+    index <- seq_along(polynomial) + k - 1L
+    product[index] <- product[index] + polynomial * factor[k]
+  }
+  if (any(!is.finite(product)) || tail(product, 1) == 0)
+    stop("Polynomial coefficients exceed numerical range")
+  product
+}
+
 # Return the real recursion coefficients in increasing lag order. Pair complex
 # roots before multiplication so rounding cannot leave imaginary coefficients.
 ar_coefficients <- function(roots) {
@@ -57,15 +69,8 @@ ar_coefficients <- function(roots) {
       roots <- roots[-j]
       factor <- c(1, -ar_pair_coefficients(Mod(z), Arg(z)))
     }
-    product <- numeric(length(polynomial) + length(factor) - 1L)
-    for (k in seq_along(factor)) {
-      index <- seq_along(polynomial) + k - 1L
-      product[index] <- product[index] + polynomial * factor[k]
-    }
-    polynomial <- product
+    polynomial <- ar_multiply(polynomial, factor)
   }
-  if (any(!is.finite(polynomial)) || tail(polynomial, 1) == 0)
-    stop("Polynomial coefficients exceed numerical range")
   -polynomial[-1]
 }
 
@@ -114,10 +119,22 @@ ar_stationary_roots <- function(phi) {
   roots
 }
 
+# Only factor_model constructs this class from external inputs. Coefficient
+# callers retain the standalone recovery and stationarity checks.
+ar_inputs <- function(phi, innovation_variance = 1) {
+  if (inherits(phi, "ar_factor_model")) {
+    if (!phi$stationary) stop("Stationary AR factors required")
+    return(phi)
+  }
+  ar_check_variance(innovation_variance)
+  list(phi = phi, roots = ar_stationary_roots(phi), innovation_variance = innovation_variance)
+}
+
 # Scalar unconditional variance. Each row k subtracts phi[j] at lag |k-j|.
 ar_variance <- function(phi, innovation_variance = 1) {
-  ar_stationary_roots(phi)
-  ar_check_variance(innovation_variance)
+  model <- ar_inputs(phi, innovation_variance)
+  phi <- model$phi
+  innovation_variance <- model$innovation_variance
   p <- length(phi)
   equations <- diag(p + 1L)
   for (j in seq_len(p)) {
@@ -133,7 +150,7 @@ ar_variance <- function(phi, innovation_variance = 1) {
 
 # Numeric correlations for lags zero through lag_max inclusive.
 ar_acf <- function(phi, lag_max = 30) {
-  ar_stationary_roots(phi)
+  phi <- ar_inputs(phi)$phi
   ar_count(lag_max)
   if (!lag_max) return(1)
   rho <- unname(stats::ARMAacf(ar = phi, lag.max = lag_max))
@@ -154,8 +171,9 @@ ar_power <- function(phi, frequency, innovation_variance) {
 
 # Linear two-sided density at each frequency in cycles per observation.
 ar_density <- function(phi, frequency, innovation_variance = 1) {
-  ar_stationary_roots(phi)
-  ar_check_variance(innovation_variance)
+  model <- ar_inputs(phi, innovation_variance)
+  phi <- model$phi
+  innovation_variance <- model$innovation_variance
   ar_real_vector(frequency)
   ar_power(phi, frequency, innovation_variance)
 }
@@ -163,8 +181,9 @@ ar_density <- function(phi, frequency, innovation_variance = 1) {
 # Ordered local maxima on [0, 0.5]. A flat spectrum has no isolated peaks.
 # A grid step of 1/32768 may miss sub-grid modes. Merge within 1e-8 cycles.
 ar_spectral_peaks <- function(phi, innovation_variance = 1) {
-  ar_stationary_roots(phi)
-  ar_check_variance(innovation_variance)
+  model <- ar_inputs(phi, innovation_variance)
+  phi <- model$phi
+  innovation_variance <- model$innovation_variance
   power <- function(f) ar_power(phi, f, innovation_variance)
   # Maximize -|Phi|^2. Its nonconstant cosine terms have coefficients
   # -2*c[k]. Evaluate changes by the cosine difference identity so a large

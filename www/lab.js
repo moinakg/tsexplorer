@@ -8,6 +8,8 @@ $(function () {
   const maxPaths = 500;
   const addButtons = document.querySelectorAll("[data-add]");
   const requests = modelRequests();
+  const model = {factors:[{id:"A", type:"complex_pair"}], innovation_variance:1, n:500};
+  let spectralEdit = 0;
   const pathScale = el("pathScale");
   const layers = document.querySelectorAll(".layers input");
   const processChoice = document.querySelector(".processChoice select");
@@ -621,8 +623,8 @@ $(function () {
 
   function requestSpectrum() {
     clearTimeout(editTimer);
-    if (!requests.pending && result?.spectrum) {
-      Shiny.setInputValue("spectralEdit", {revision:requests.revision,...spectrumSettings()}, {priority:"event"});
+    if (!requests.pending && !requests.failed && result?.spectrum) {
+      Shiny.setInputValue("spectralEdit", {revision:requests.revision, editId:++spectralEdit, ...spectrumSettings()}, {priority:"event"});
     }
   }
 
@@ -636,6 +638,10 @@ $(function () {
     const rows = el("spectralSummary").tBodies[0].rows;
     const values = [[frequency,systemPeriod], [peak,peakPeriod], [spectrum.peak,spectrum.period]];
     values.forEach(([f,period],i) => {
+      if (f == null) {
+        rows[i].cells[1].textContent = rows[i].cells[2].textContent = "Unavailable";
+        return;
+      }
       rows[i].cells[1].textContent = f.toFixed(4);
       rows[i].cells[2].textContent = period == null ? "No finite period" : period.toFixed(2);
     });
@@ -657,7 +663,7 @@ $(function () {
       freq(density.map((v,i) => [i/1000,v]),theory,2);
     if (option("system").checked)
       freq([[result.frequency,low],[result.frequency,high]],marker,1.7,[4,3]);
-    if (option("peak").checked)
+    if (option("peak").checked && result.peak != null)
       freq([[result.peak,low],[result.peak,high]],"#7944a6",2,[2,3]);
   }
 
@@ -675,8 +681,17 @@ $(function () {
   scale.onchange = drawSpectrum;
   for (const input of controls.querySelectorAll('[type="checkbox"]')) input.onchange = drawSpectrum;
   Shiny.addCustomMessageHandler("spectralResult", data => {
-    if (data.revision !== requests.revision || data.method !== method.value ||
-        data.width !== widths[method.value]) return;
+    if (data.revision !== requests.revision || data.editId !== spectralEdit ||
+        requests.failed || !result?.spectrum) return;
+    if (data.category) {
+      el("spectrumError").textContent = data.message;
+      method.value = result.spectrum.method;
+      widths[method.value] = result.spectrum.bandwidth;
+      showBandwidth();
+      return;
+    }
+    if (data.method !== method.value || data.width !== widths[method.value]) return;
+    el("spectrumError").textContent = "";
     result.spectrum = data.spectrum;
     drawSpectrum();
   });
@@ -684,9 +699,9 @@ $(function () {
 
   function render() {
     geometry();
-    if (!result) return;
+    if (!result || !el("modelFailure").hidden) return;
     drawPaths();
-    const {phi,acf,rho,radius:r} = result;
+    const {phi,acf,rho,stationary,positions} = result;
     const {rootReal, rootImag, reciprocal, frequency} = result;
     const rows = el("roots").tBodies[0];
     rows.replaceChildren();
@@ -699,10 +714,10 @@ $(function () {
     el("eq").textContent = "Xₜ = " + phi[0].toFixed(3) + " Xₜ₋₁ − " +
       Math.abs(phi[1]).toFixed(3) + " Xₜ₋₂ + aₜ";
     el("seed").textContent = "Seed " + result.seed;
-    el("status").textContent = r > 1 ? "Stationary" :
-      r === 1 ? "Unit roots" : "Roots inside the unit circle";
-    el("spectralSummary").hidden = r <= 1;
-    if (r <= 1) {
+    el("status").textContent = stationary ? "Stationary" :
+      positions.includes("inside") ? "Roots inside the unit circle" : "Unit roots";
+    el("spectralSummary").hidden = !stationary;
+    if (!stationary) {
       for (const id of ["trace","acf","spec"]) {
         const p = surface(id);
         p.text("Stationary view paused",p.w/2,p.h/2);
@@ -813,16 +828,34 @@ $(function () {
   }
 
   function send(add = 0, reset = false) {
-    const request = requests.begin(+radius.value, +angle.value, add, reset);
+    Object.assign(model.factors[0], {radius:+radius.value, angle_degrees:+angle.value});
+    const request = requests.begin(model, add, reset);
     if (!request) return;
     clearTimeout(editTimer);
     controls.disabled = true;
+    el("retryModel").disabled = true;
     updateControls();
     geometry();
     Shiny.setInputValue("model",{...request,...spectrumSettings()}, {priority:"event"});
   }
+  el("retryModel").onclick = () => {
+    const retry = requests.failed;
+    if (retry) send(retry.add, retry.reset);
+  };
   Shiny.addCustomMessageHandler("result", data => {
     if (!requests.accept(data)) return;
+    const failed = !!requests.failed;
+    el("modelFailure").hidden = !failed;
+    document.querySelector(".right").hidden = document.querySelector(".overlay").hidden = failed;
+    el("spectrumError").textContent = "";
+    if (failed) {
+      el("status").textContent = data.stationary ? "Stationary" : "Model not accepted";
+      el("eq").textContent = "";
+      el("failureMessage").textContent = data.message + " Results are unavailable.";
+      el("retryModel").disabled = false;
+      updateControls();
+      return;
+    }
     el("upperModel").textContent = upperModelLabel(data.phi);
     controls.disabled = !data.spectrum;
     result = data;

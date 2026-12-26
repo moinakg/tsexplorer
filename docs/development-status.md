@@ -1,10 +1,25 @@
 # Development status
 
-**2026-12-25 · Local AR(2) editor · [Source baseline](https://github.com/moinakg/tsexplorer/commit/a0c85a9)**
+**2026-12-25 · Local AR(2) editor · [Source baseline](https://github.com/moinakg/tsexplorer/commit/7ec3aa1)**
 
 ## Current implementation
 
 The prototype links a conjugate root pair, simulated realization, ACF and spectrum. Start in [app.R](../app.R) for Shiny coordination, [model.R](../model.R) for calculations and [lab.js](../www/lab.js) for interaction. The real-data lesson, recipe exchange and hosted deployment are planned.
+
+## Generalized AR(p) Phase 2 · Reviewed
+
+Fast-forwarded a clean main from 3293c8e to 7ec3aa1. The only upstream change was the expanded [Phase 2 plan](tasks/generalized-ar-explorer.md). The visible editor remains the original AR(2) pair. The [README](../README.md#development-and-checks) includes an R example for a mixed model.
+
+- [Root factors](../R/root_factors.R) preserve IDs, display order and multiplicity. The server builds one model from the submitted factors, ignoring client-derived results. The engine and paired simulations reuse it. Instrumentation counted 54 calls to ar_roots before the change and zero in a factor-based +50 request. The original 24 opening fields and 27 batch fields matched 3293c8e exactly.
+- [Request handling](../R/model_requests.R) distinguishes validation failures, numerical warnings and nonstationary geometry. Retry uses a fresh revision without committing a failed seed. The [browser controller](../www/model-requests.js) compares the mathematical content independently of display metadata and checks length separately. The editor keeps 500 observations. See [design notes](architecture/high-level-design.md#shared-root-factors).
+- **Checks passed.** Ran `Rscript tests/check.R`, `node tests/selection.js`, `node tests/request-ordering.js`, `node --check` on all four browser scripts and the ordering test, and `git diff --check`. Covered standalone equivalence, zero intermediate coefficients, coincident and crossing factors, reordered delayed batches, variance and length changes, stale replies, invalid requests, forced solver failure, empty peaks and saved-trace isolation. Four real roots at +1.01 produced a numerical warning while remaining stationary.
+- **Live Shiny.** Ran `bash run.sh` and connected Windows Chrome at http://127.0.0.1:3838/. Checked 1440 and 375 pixels, the AR(2) badge, opening coefficients, Parzen lag 50, +10, +50, pinning, Follow latest, Keep latest only, paired views, all guided experiments, spectral edits, radius 1.05, angle 30°, reseeding, a drag inside, radius 1 and keyboard Reset. Switching lower views preserved the upper canvases. Reset reproduced opening pixels.
+- **Recovery.** Injected malformed factors, the four-root stress case and an invalid spectral width into a disposable browser session. A rejected +50 preserved 11 paths at seed 45. Retry yielded 61 paths at seed 95 with seed 37 still pinned. Checked correction, stale failure after Reset and subsequent spectral edits in the same connected session.
+- **Test corrections and limits.** An initial malformed-input test merged unnamed lists incorrectly. Replacing whole fields fixed the fixture. A strict comparison mixed a direct R double seed with a Shiny integer seed. Both direct and server comparisons matched with the original calling conventions. Empty peaks and other orders were checked through fixtures. Touch and screen-reader behavior remain unverified.
+
+**Review correction.** Reversing the real factors 1.10, 1.25, −1.10 and −1.25 previously changed the selected spectral maximum between two tied endpoints. R now multiplies a canonically sorted copy and preserves the supplied factor IDs, root order and multiplicity for display. All 24 permutations of that model and all 24 of a second model with roots 1.05 through 1.08 gave identical coefficients, variance, peak selection and seed-35 paths. The tied endpoints consistently select zero. The R suite, both Node suites, browser syntax checks and live Windows Chrome regression checks passed. The AR(4) cases use R fixtures while the live editor remains AR(2).
+
+Phase 2 was approved after review. Phase 3 would introduce graphical editing of real roots and AR(1).
 
 ## Generalized AR(p) Phase 1 · Reviewed
 
@@ -24,7 +39,7 @@ The prototype links a conjugate root pair, simulated realization, ACF and spectr
 
 R and both Node suites, browser script syntax checks and 100 additional AR(6) comparisons against direct density grids passed. Rechecked the live app in Windows Chrome at desktop and narrow widths, including the Parzen default, all spectral presets, lower processes, batch and selection behavior, radius 1.05, angle 30°, reseeding, boundary crossings and keyboard Reset. The opening canvases matched after Reset.
 
-Phase 1 was approved after review. Phase 2, shared factor representation, awaits a separate request.
+Phase 1 was approved after review.
 
 ## Earlier local verification
 

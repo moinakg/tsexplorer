@@ -375,3 +375,116 @@ stopifnot(fails(ar_variance(ar_coefficients(rep(1.0001,2)))),
           fails(ar_simulate(.5, 0, 35)), fails(ar_simulate(.5, 100, 1.5)),
           fails(ar_simulate(.5, 100, 35, burn_in = -2)))
 message("General AR(p) and paired simulation checks passed")
+
+# Phase 2 uses original factor geometry throughout a request.
+source("R/model_requests.R")
+real_factor <- function(id, root) list(id = id, type = "real", root = root)
+request <- list(factors = list(pair_factor(1.25,60)), innovation_variance = 1,
+                seed = 35L, count = 1L, n = 500L, revision = 7L, method = "parzen", width = 50L)
+ask <- function(...) {
+  changes <- list(...)
+  request[names(changes)] <- changes
+  model_response(request)
+}
+stopifnot(identical(model_response(request)$trace, original$ar),
+          identical(ask(phi = 999, stationary = FALSE, validated = TRUE)$phi, base$phi))
+# Local copies isolate instrumentation from the normal engine and other tests.
+instrumented <- new.env(parent = globalenv())
+sys.source("model.R", envir = instrumented)
+sys.source("R/model_requests.R", envir = instrumented)
+instrumented$calls <- 0L
+instrumented$ar_roots <- function(phi) {
+  instrumented$calls <- instrumented$calls + 1L
+  ar_roots(phi)
+}
+batch_request <- modifyList(request, list(seed = 85L, count = 50L))
+reply <- instrumented$model_response(batch_request)
+stopifnot(is.null(reply$category), instrumented$calls == 0L, length(reply$earlier) == 49L,
+          identical(reply$trace, experiment(1.25,60,85L)$trace),
+          identical(reply$earlier[[1]], fresh$trace), identical(reply$earlierWalk[[1]], fresh$walk),
+          identical(reply$earlierLevel[[1]], fresh$level))
+
+a <- pair_factor(1.25,60)
+b <- real_factor("B",1.1)
+c1 <- real_factor("C",-1.1)
+for (factors in list(list(b), list(a), list(a,b), list(b,c1),
+                     list(a, pair_factor(1.25,60,"D")), list(a, pair_factor(1.25,90,"D")),
+                     list(a,b,c1))) {
+  model <- factor_model(factors, 2)
+  p <- model$phi
+  stopifnot(identical(model$factors, factors), model$order == length(p),
+            model$stationary, all(model$positions == "outside"),
+            isTRUE(all.equal(p, ar_coefficients(model$roots))),
+            isTRUE(all.equal(ar_variance(model), ar_variance(p,2))),
+            identical(ar_acf(model), ar_acf(p)),
+            identical(ar_density(model, .2), ar_density(p,.2,2)),
+            identical(ar_spectral_peaks(model), ar_spectral_peaks(p,2)),
+            identical(ar_simulate(model, seed = 35), ar_simulate(p, seed = 35, innovation_variance = 2)))
+  forward <- model_experiment(model, 35)
+  reverse <- model_experiment(factor_model(rev(factors),2), 35)
+  stopifnot(identical(forward$phi, reverse$phi),
+            identical(forward$variance, reverse$variance),
+            identical(forward$peak, reverse$peak),
+            identical(forward$trace, reverse$trace),
+            identical(forward$walk, base$walk), identical(forward$level, base$level))
+}
+# Opposite roots produce equal endpoint maxima. Display order must not
+# break that tie or alter the variance of a more sensitive polynomial.
+for (values in list(c(1.10,1.25,-1.10,-1.25), c(1.05,1.06,1.07,1.08))) {
+  factors <- unname(Map(real_factor, LETTERS[1:4], values))
+  expected <- model_experiment(factor_model(factors), 35)
+  if (any(values < 0)) stopifnot(expected$peak == 0)
+  for (i in 1:4) for (j in setdiff(1:4,i)) for (k in setdiff(1:4,c(i,j))) {
+    indices <- c(i,j,k,setdiff(1:4,c(i,j,k)))
+    reordered <- factor_model(factors[indices])
+    actual <- model_experiment(reordered, 35)
+    stopifnot(identical(reordered$factors, factors[indices]),
+              all(reordered$roots == values[indices]),
+              identical(actual$phi, expected$phi),
+              identical(actual$variance, expected$variance),
+              identical(actual$peak, expected$peak),
+              identical(actual$trace, expected$trace))
+  }
+}
+stopifnot(factor_model(list(b,c1))$phi[1] == 0)
+for (r in c(1.05,1.1,1.15)) {
+  moved <- factor_model(list(b, real_factor("C", r)))
+  stopifnot(moved$order == 2, identical(moved$factors[[1]], b),
+            moved$factors[[2]]$id == "C", all(moved$roots == c(1.1,r)))
+}
+for (invalid in list(list(), list(a,a), list(real_factor("",1.1)), list(real_factor("A",0)),
+                     list(real_factor("A", Inf)), list(list(id="A",type="invalid")),
+                     list(pair_factor(1.9,60)), list(pair_factor(1.1,10)),
+                     list(pair_factor(.9,NaN)), list(a,b,c1,real_factor("D",1.5)))) {
+  failure <- ask(factors = invalid)
+  stopifnot(failure$category == "validation", failure$revision == 7L,
+            nzchar(failure$message), is.null(failure$trace))
+}
+for (failure in list(ask(n=100), ask(seed=1.5), ask(seed=0), ask(count=2), ask(width=201),
+                     ask(innovation_variance=0), ask(innovation_variance=Inf), ask(factors=NULL))) {
+  stopifnot(identical(failure$category,"validation"), identical(failure$revision,7L))
+}
+for (r in c(-1,1,1+1e-9,.99)) {
+  paused <- ask(factors = list(real_factor("A",r)))
+  stopifnot(identical(paused$stationary,FALSE), is.null(paused$category),
+            is.null(paused$trace), paused$positions == (if (r == .99) "inside" else "boundary"))
+}
+stress <- lapply(LETTERS[1:4],real_factor, root=1.01)
+stress_reply <- ask(factors=stress)
+stopifnot(isTRUE(stress_reply$stationary), all(stress_reply$positions == "outside"),
+          identical(stress_reply$category, "numerical") || length(stress_reply$trace) == 500)
+# Exercise failure handling independently of the platform's condition estimate.
+instrumented$ar_variance <- function(...) stop("forced numerical failure")
+failed <- instrumented$model_response(batch_request)
+stopifnot(failed$category == "numerical", failed$stationary, failed$revision == 7L,
+          is.null(failed$trace), is.null(failed$earlier), is.null(failed$seed))
+rm("ar_variance", envir = instrumented)
+instrumented$ar_spectral_peaks <- function(...) data.frame(frequency=numeric(), density=numeric())
+empty <- instrumented$model_response(request)
+stopifnot(is.null(empty$category), length(empty$trace)==500, is.null(empty$peak), is.null(empty$peakPeriod))
+saved <- list(revision=7L,trace=base$trace)
+edit <- list(revision=7L, method="daniell",width=7L)
+stopifnot(identical(spectral_response(edit,saved)$spectrum, spectral_estimate(base$trace,"daniell")),
+          spectral_response(edit,NULL)$category == "stale",
+          spectral_response(modifyList(edit,list(revision=6L)),saved)$category == "stale")
+message("Factor models, request validation and error recovery checks passed")

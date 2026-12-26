@@ -91,10 +91,23 @@ The simulator discards 1,500 burn-in observations. The upper realization plot sh
 
 ## Development and checks
 
+The editor still opens with one conjugate pair. To try a mixed AR(3) model in R from the repository root, run the following.
+
+```r
+source("model.R")
+model <- factor_model(list(pair_factor(1.25, 60, "A"),
+                           list(id = "B", type = "real", root = 1.10)))
+model$phi
+model$positions
+ar_variance(model)
+```
+
 | File | Responsibility |
 | --- | --- |
 | [app.R](app.R) | Shiny UI and session coordination |
 | [model.R](model.R) | AR(2) lesson and diagnostic coordination |
+| [R/root_factors.R](R/root_factors.R) | Ordered root factors and validated AR models |
+| [R/model_requests.R](R/model_requests.R) | Shiny request limits and recoverable model and spectrum errors |
 | [R/ar_model.R](R/ar_model.R) | Finite AR coefficients, roots, stationarity, variance, ACF, simulation and spectra |
 | [R/simulation.R](R/simulation.R) | Seeded AR(p), random walk and random-level simulation |
 | [R/ensemble.R](R/ensemble.R) | Random walk and random-level marginal and running mean theory |

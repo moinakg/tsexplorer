@@ -13,7 +13,7 @@ From the repository root in WSL2, give Codex this prompt for the first session.
 After reviewing a phase, use the same prompt with the next phase number. To resume unfinished work, name the same phase and ask Codex to continue from the recorded checks.
 
 - [x] Phase 1 — Generalized AR(p) engine, explorer naming and dynamic model badge
-- [ ] Phase 2 — Shared factor representation
+- [x] Phase 2 — Shared factor representation
 - [ ] Phase 3 — Real roots, AR(1) and both AR(2) configurations
 - [ ] Phase 4 — AR(3) and mixed dynamics
 - [ ] Phase 5 — AR(4) and multiple oscillatory modes
