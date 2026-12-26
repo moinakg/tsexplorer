@@ -26,6 +26,12 @@ The browser compares sorted copies of the mathematical terms including duplicate
 
 Validation and numerical failures carry the request revision, category and a message. A numerical failure retains the classification. The browser hides stale results while leaving the geometry editable. Retry repeats the failed action with a fresh revision. The server clears the saved trace on a pause or failure. Spectral edits require a matching revision and carry their own edit ID to reject obsolete replies. Missing theoretical peaks have no marker and show unavailable frequency and period.
 
+### Root rendering
+
+[model.R](../../model.R) returns frequency, period and reciprocal references keyed by factor ID, including when simulation pauses. [www/roots.js](../../www/roots.js) normalizes scalar coefficients and positions to arrays, draws the ordered factors and formats root rows and the recurrence. Coincident roots keep separate table rows. The spectrum draws one line per distinct nonnegative system frequency. An absent reference is unavailable, while a frequency of zero has no finite period.
+
+Drawing and hit testing use the same scale on both axes. The editor previews the conjugate pair locally, commits once on pointer release and discards a canceled drag. [www/lab.js](../../www/lab.js) owns the committed model and sends edits through the existing request controller. Only the conjugate pair is editable in 3A. Real-root rendering is exercised through fixtures.
+
 ### Finite AR engine
 
 [R/ar_model.R](../../R/ar_model.R) works with arbitrary finite orders. The visible editor still uses one conjugate pair. For lag roots zⱼ, multiply (1 − B/zⱼ) and negate all coefficients after the constant term. The displayed roots are zeros of the lag polynomial. Their reciprocals set the decay and oscillation of the recursion. Real filters require conjugate pairs. Construction pairs complex roots to relative tolerance 10⁻¹², then uses real quadratic factors.

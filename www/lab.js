@@ -1,14 +1,18 @@
 $(function () {
   const el = id => document.getElementById(id);
-  const radius = el("radius"), angle = el("angle"), plane = el("plane");
   const sample = "#5062bf", theory = "#007970", marker = "#bf651b";
   const grid = "#d7e1e7";
-  let result, dragging = false;
+  let result;
 
   const maxPaths = 500;
   const addButtons = document.querySelectorAll("[data-add]");
   const requests = modelRequests();
-  const model = {factors:[{id:"A", type:"complex_pair"}], innovation_variance:1, n:500};
+  const model = {factors:[], innovation_variance:1, n:500};
+  const editor = createRootEditor(el, surface, () => model.factors, factors => {
+    model.factors = factors;
+    send();
+  }, {theory, marker});
+  model.factors = editor.readPair();
   let spectralEdit = 0;
   const pathScale = el("pathScale");
   const layers = document.querySelectorAll(".layers input");
@@ -43,32 +47,6 @@ $(function () {
       ctx.fillText(s,x,y);
     }
     return {ctx,w,h,line,text};
-  }
-
-  function geometry() {
-    const {ctx,w,line,text} = surface("plane");
-    const m = w/2, u = w/4, r = +radius.value, t = angle.value*Math.PI/180;
-    el("rval").value = r.toFixed(2);
-    el("aval").value = angle.value + "°";
-    line([[0,m],[w,m]]);
-    line([[m,0],[m,w]]);
-    text("Unit circle", 2, 14, "left");
-    text("Re",w-10,m-8);
-    text("Im",m+15,14);
-    text("1",m+u+6,m+16);
-    text("−1",m-u-9,m+16);
-    ctx.beginPath();
-    ctx.arc(m,m,u,0,2*Math.PI);
-    ctx.strokeStyle = "#758995";
-    ctx.stroke();
-    for (const sign of [-1,1]) {
-      const x = m+u*r*Math.cos(t), y = m+sign*u*r*Math.sin(t);
-      line([[m,m],[x,y]],theory,1.6);
-      ctx.beginPath();
-      ctx.arc(x,y,7,0,2*Math.PI);
-      ctx.fillStyle = r > 1 ? theory : marker;
-      ctx.fill();
-    }
   }
 
   function axes(id, x0, x1, low, high, ticks, ensemble = false) {
@@ -628,23 +606,34 @@ $(function () {
     }
   }
 
+  function showFrequency(row, frequency, period) {
+    row.cells[1].textContent = Number.isFinite(frequency) ? frequency.toFixed(4) : "Unavailable";
+    row.cells[2].textContent = frequency === 0 ? "No finite period" :
+      Number.isFinite(frequency) && Number.isFinite(period) ? period.toFixed(2) : "Unavailable";
+  }
+
   function showSpectralSummary() {
-    const {spectrum, frequency, systemPeriod, peak, peakPeriod} = result;
+    const {spectrum, systems, peak, peakPeriod} = result;
     const names = {raw:"Raw periodogram", daniell:"Daniell", parzen:"Parzen", bartlett:"Bartlett"};
     const width = spectrum.method === "raw" ? "" : spectrum.method === "daniell"
       ? " · " + spectrum.bandwidth + (spectrum.bandwidth === 1 ? " bin" : " bins")
       : " · M = " + spectrum.bandwidth;
     el("estimateLabel").textContent = "Estimated peak · " + names[spectrum.method] + width;
-    const rows = el("spectralSummary").tBodies[0].rows;
-    const values = [[frequency,systemPeriod], [peak,peakPeriod], [spectrum.peak,spectrum.period]];
-    values.forEach(([f,period],i) => {
-      if (f == null) {
-        rows[i].cells[1].textContent = rows[i].cells[2].textContent = "Unavailable";
-        return;
-      }
-      rows[i].cells[1].textContent = f.toFixed(4);
-      rows[i].cells[2].textContent = period == null ? "No finite period" : period.toFixed(2);
-    });
+    const systemRows = el("systemRows");
+    systemRows.replaceChildren();
+    for (const system of systems) {
+      const row = systemRows.insertRow();
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = systems.length === 1 ? "System" : "System " + system.id;
+      row.append(heading);
+      row.insertCell();
+      row.insertCell();
+      showFrequency(row, system.frequency, system.period);
+    }
+    const rows = el("spectralSummary").tBodies[1].rows;
+    showFrequency(rows[0], peak, peakPeriod);
+    showFrequency(rows[1], spectrum.peak, spectrum.period);
   }
 
   function drawSpectrum() {
@@ -661,9 +650,11 @@ $(function () {
       freq(estimate.map((v,i) => [result.spectrum.frequency[i],v]),sample,1.3);
     if (option("theory").checked)
       freq(density.map((v,i) => [i/1000,v]),theory,2);
-    if (option("system").checked)
-      freq([[result.frequency,low],[result.frequency,high]],marker,1.7,[4,3]);
-    if (option("peak").checked && result.peak != null)
+    if (option("system").checked) {
+      for (const f of new Set(result.systems.map(s => s.frequency)))
+        if (Number.isFinite(f)) freq([[f,low],[f,high]],marker,1.7,[4,3]);
+    }
+    if (option("peak").checked && Number.isFinite(result.peak))
       freq([[result.peak,low],[result.peak,high]],"#7944a6",2,[2,3]);
   }
 
@@ -698,31 +689,18 @@ $(function () {
   showBandwidth();
 
   function render() {
-    geometry();
+    editor.draw();
     if (!result || !el("modelFailure").hidden) return;
     drawPaths();
-    const {phi,acf,rho,stationary,positions} = result;
-    const {rootReal, rootImag, reciprocal, frequency} = result;
-    const rows = el("roots").tBodies[0];
-    rows.replaceChildren();
-    for (const sign of ["+", "−"]) {
-      const row = rows.insertRow();
-      row.insertCell().textContent = rootReal.toFixed(3) + " " + sign + " " + rootImag.toFixed(3) + "i";
-      row.insertCell().textContent = reciprocal.toFixed(4);
-      row.insertCell().textContent = sign + frequency.toFixed(4);
-    }
-    el("eq").textContent = "Xₜ = " + phi[0].toFixed(3) + " Xₜ₋₁ − " +
-      Math.abs(phi[1]).toFixed(3) + " Xₜ₋₂ + aₜ";
+    const {acf,rho,stationary} = result;
+    renderRootDetails(el, result);
     el("seed").textContent = "Seed " + result.seed;
-    el("status").textContent = stationary ? "Stationary" :
-      positions.includes("inside") ? "Roots inside the unit circle" : "Unit roots";
     el("spectralSummary").hidden = !stationary;
     if (!stationary) {
       for (const id of ["trace","acf","spec"]) {
         const p = surface(id);
         p.text("Stationary view paused",p.w/2,p.h/2);
       }
-      el("metrics").textContent = "Move the roots outside the circle to resume.";
       return;
     }
     const trace = result.trace.slice(0,120);
@@ -733,7 +711,6 @@ $(function () {
     acf.forEach((v,i) => lag([[i,0],[i,v]],sample,2));
     lag(rho.map((v,i) => [i,v]),theory,2);
     drawSpectrum();
-    el("metrics").textContent = "Decay factor " + reciprocal.toFixed(3) + " per lag";
   }
 
   const presets = {
@@ -769,8 +746,7 @@ $(function () {
     clearTimeout(editTimer);
     const preset = presets[key];
     for (const button of choices) button.setAttribute("aria-pressed", button.dataset.preset === key);
-    radius.value = preset.r;
-    angle.value = preset.a;
+    model.factors = editor.setPair(preset.r, preset.a);
     method.value = preset.method;
     scale.value = key === "scale" ? "linear" : "db";
     if (key === "windows") widths.parzen = widths.bartlett = 50;
@@ -807,15 +783,14 @@ $(function () {
       });
     } else if (key === "markers") {
       for (const r of [1.05,1.25,1.50,1.80]) step(r.toFixed(2), () => {
-        if (+radius.value !== r) {radius.value = r; send();}
+        model.factors = editor.setPair(r);
+        send();
       });
     } else {
       step("Linear", () => {scale.value = "linear"; drawSpectrum();});
       step("dB", () => {scale.value = "db"; drawSpectrum();});
     }
-    if (result?.radius !== preset.r || result.angle !== preset.a) {
-      send();
-    } else {
+    if (!send()) {
       updateControls();
       if (result.spectrum.method !== method.value || result.spectrum.bandwidth !== widths[method.value])
         requestSpectrum();
@@ -828,15 +803,15 @@ $(function () {
   }
 
   function send(add = 0, reset = false) {
-    Object.assign(model.factors[0], {radius:+radius.value, angle_degrees:+angle.value});
     const request = requests.begin(model, add, reset);
-    if (!request) return;
+    if (!request) return false;
     clearTimeout(editTimer);
     controls.disabled = true;
     el("retryModel").disabled = true;
     updateControls();
-    geometry();
+    editor.draw();
     Shiny.setInputValue("model",{...request,...spectrumSettings()}, {priority:"event"});
+    return true;
   }
   el("retryModel").onclick = () => {
     const retry = requests.failed;
@@ -856,9 +831,10 @@ $(function () {
       updateControls();
       return;
     }
-    el("upperModel").textContent = upperModelLabel(data.phi);
-    controls.disabled = !data.spectrum;
-    result = data;
+    result = normalizeRootResult(data);
+    model.factors = result.factors;
+    el("upperModel").textContent = upperModelLabel(result.phi);
+    controls.disabled = !result.spectrum;
     refreshEnsemble();
     render();
   });
@@ -883,14 +859,13 @@ $(function () {
     drawPaths();
   };
   $(document).on("shiny:connected",() => send());
-  radius.oninput = angle.oninput = () => send();
   el("reset").onclick = () => {
     showLesson(null);
     el("ensembleLessons").open = false;
     el("exercise").hidden = true;
     el("steps").replaceChildren();
     for (const button of choices) button.setAttribute("aria-pressed", "false");
-    radius.value=1.25; angle.value=60;
+    model.factors = editor.setPair(1.25,60);
     method.value = defaultMethod;
     scale.value = "db";
     Object.assign(widths, defaults);
@@ -916,17 +891,5 @@ $(function () {
       send(count);
     };
   }
-  el("closer").onclick = () => {radius.value=1.05; send();};
-  function move(event) {
-    const rect = plane.getBoundingClientRect();
-    const x = 4*((event.clientX-rect.left)/rect.width-.5);
-    const y = 4*Math.abs((event.clientY-rect.top)/rect.height-.5);
-    radius.value = Math.hypot(x,y);
-    angle.value = Math.atan2(y,x)*180/Math.PI;
-    geometry();
-  }
-  plane.onpointerdown = e => {plane.setPointerCapture(e.pointerId); dragging=true; move(e);};
-  plane.onpointermove = e => {if (dragging) move(e);};
-  plane.onlostpointercapture = () => {dragging=false; send();};
   new ResizeObserver(render).observe(el("trace"));
 });

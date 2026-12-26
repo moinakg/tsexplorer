@@ -488,3 +488,17 @@ stopifnot(identical(spectral_response(edit,saved)$spectrum, spectral_estimate(ba
           spectral_response(edit,NULL)$category == "stale",
           spectral_response(modifyList(edit,list(revision=6L)),saved)$category == "stale")
 message("Factor models, request validation and error recovery checks passed")
+
+# Ordered system references are also available while causal plots are paused.
+opposite <- ask(factors = list(real_factor("X",1.25), real_factor("Y",-1.25)))
+stopifnot(identical(opposite$phi, c(0, .8^2)),
+          identical(vapply(opposite$systems, `[[`, "", "id"), c("X","Y")),
+          identical(vapply(opposite$systems, `[[`, 0, "reciprocal"), c(.8,-.8)),
+          identical(vapply(opposite$systems, `[[`, 0, "frequency"), c(0,.5)),
+          is.null(opposite$systems[[1]]$period), opposite$systems[[2]]$period == 2,
+          base$systems[[1]]$frequency == 1/6, base$systems[[1]]$period == 6,
+          base$systems[[1]]$reciprocal == base$reciprocal)
+paused <- ask(factors = list(real_factor("Z",-1)))
+stopifnot(is.null(paused$trace), paused$systems[[1]]$frequency == .5,
+          paused$systems[[1]]$reciprocal == -1, paused$positions == "boundary")
+message("Ordered root display references passed")

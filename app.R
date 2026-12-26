@@ -202,6 +202,7 @@ ui <- fluidPage(
             tags$script(src = asset_url("ensemble.js")),
             tags$script(src = asset_url("ergodicity.js")),
             tags$script(src = asset_url("model-requests.js")),
+            tags$script(src = asset_url("roots.js")),
             tags$script(src = asset_url("lab.js"))),
   tags$main(
     tags$header(tags$div(tags$small("TIME SERIES EXPLORER"),
@@ -240,8 +241,8 @@ ui <- fluidPage(
           `aria-label` = "System and peak frequencies",
           tags$thead(tags$tr(tags$th("Source"), tags$th("Cycles per observation"),
                              tags$th("Period (observations)"))),
+          tags$tbody(id = "systemRows"),
           tags$tbody(
-            tags$tr(tags$th(scope = "row", "System"), tags$td(), tags$td()),
             tags$tr(tags$th(scope = "row", "Theoretical peak"), tags$td(), tags$td()),
             tags$tr(tags$th(scope = "row", id = "estimateLabel"), tags$td(), tags$td()))),
         div(id = "metrics"),
@@ -250,9 +251,9 @@ ui <- fluidPage(
         spectrum_guide,
         spectral_experiments,
         tags$section(class = "guide",
-          tags$h2("Reading the root pair"),
+          tags$h2("Reading the roots"),
           tags$table(id = "roots",
-            tags$thead(tags$tr(tags$th("Root z"), tags$th("Absolute reciprocal |1/z|"),
+            tags$thead(tags$tr(tags$th("Root z"), tags$th("Radius and angle"), tags$th(id = "reciprocalLabel", "Reciprocal"),
                                tags$th("System frequency (cycles per observation)"))),
             tags$tbody()
           ),

@@ -1,10 +1,22 @@
 # Development status
 
-**2026-12-25 · Local AR(2) editor · [Source baseline](https://github.com/moinakg/tsexplorer/commit/7ec3aa1)**
+**2026-12-26 · Local AR(2) editor · [Source baseline](https://github.com/moinakg/tsexplorer/commit/21eccc4)**
 
 ## Current implementation
 
 The prototype links a conjugate root pair, simulated realization, ACF and spectrum. Start in [app.R](../app.R) for Shiny coordination, [model.R](../model.R) for calculations and [lab.js](../www/lab.js) for interaction. The real-data lesson, recipe exchange and hosted deployment are planned.
+
+## Generalized AR(p) Phase 3A · Ready for review
+
+The working tree started clean at 21eccc4, with the application at dcc28f3. [www/roots.js](../www/roots.js) handles root drawing, hit testing, pair input and root readouts. The visible controls are unchanged. The controller retains ownership of model requests. Root and spectrum rows follow the accepted factors, preserving signed coefficients, lag indices, repeated roots and scalar AR(1) replies. See the [rendering design](architecture/high-level-design.md#root-rendering).
+
+- Passed `Rscript tests/check.R`, `node tests/selection.js`, `node tests/request-ordering.js`, `node tests/root-rendering.js`, syntax checks on browser scripts and the new test, and `git diff --check`. The sandbox initially blocked the renderer test’s Rscript child process. It passed outside the sandbox. The test exercises production handlers with R fixtures, checks table cells and rejects nonfinite canvas coordinates. Missing frequencies, periods and empty peaks are covered.
+- Ran `bash run.sh` and connected Windows Chrome to http://127.0.0.1:3838/. All 51 recorded states matched the Phase 2 browser baseline, including canvas hashes, AR(2) badge, Parzen lag 50, opening coefficients, radius 1.05, angle 30°, reseeding, +10, +50, pinning, lower views, guided experiments, spectral edits, both sides of the circle, radius 1, keyboard Reset and a 375-pixel viewport.
+- Additional Chrome checks observed zero requests during each drag and one on release for both upper and lower handles. One ArrowRight change produced one request. Injected real-factor fixtures in a disposable browser session showed signed ±1.25 AR(1) roots, opposite and repeated AR(2) roots, correct badges and rows, paused unit and inside states, and successful Reset without JavaScript errors or nonfinite coordinates.
+- Review fixes passed the suites above and all 51 Chrome baseline comparisons. The Two markers preset starts at 30°. After a manual change to 72°, radius steps to 1.50, 1.80 and 1.05 kept the system frequency at 0.2000. A mixed Chrome fixture confirmed the revised heading distinguishes signed real reciprocals (−0.8000) from conjugate-pair magnitudes (0.8000 each). Reset restored the pair-only heading.
+- Physical touch and screen readers remain untested. Real roots are fixtures only. The broader Phase 3 checklist remains open. The spectral debounce issue remains scheduled for 3E.
+
+Stop for review. The next proposed increment is 3B, the configuration selector and single-real-root controls.
 
 ## Generalized AR(p) Phase 2 · Reviewed
 

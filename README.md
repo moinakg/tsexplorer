@@ -32,7 +32,7 @@ For a guided introduction to the lower plots, open **Try these ensemble experime
 
 ### 1. Change the rhythm
 
-**Reset** starts at radius 1.25, angle 60° and seed 35, with coefficients 0.8 and −0.64. Drag either root or use the sliders. The table shows both conjugate roots, their absolute reciprocals and signed frequencies.
+**Reset** starts at radius 1.25, angle 60° and seed 35, with coefficients 0.8 and −0.64. Drag either root or use the sliders. The table shows both conjugate roots, their radius, signed angles, absolute reciprocals and signed frequencies.
 
 Choose **Try radius 1.05**. Look for slower decay in the theoretical autocorrelation and a narrower spectral peak. Change the angle to 30° to double the system period from 6 to 12 observations. Root edits reuse the same random shocks. **New realization** changes the seed while keeping the model fixed.
 
@@ -113,11 +113,12 @@ ar_variance(model)
 | [R/ensemble.R](R/ensemble.R) | Random walk and random-level marginal and running mean theory |
 | [R/spectral.R](R/spectral.R) | Reusable spectral estimators |
 | [www/lab.js](www/lab.js) and [www/lab.css](www/lab.css) | Canvas rendering, controls and layout |
+| [www/roots.js](www/roots.js) | Root drawing, pointer and slider edits, and factor-based readouts |
 | [www/model-requests.js](www/model-requests.js) | Model revisions, pending batches and upper model label |
 | [www/ensemble.js](www/ensemble.js) | Cross-sectional statistics and histograms |
 | [www/ergodicity.js](www/ergodicity.js) | Path selection, highlighting and running sample moments |
 
-`Rscript tests/check.R` runs numerical tests and compares browser ensemble calculations with R when Node.js and jsonlite are available. With Node.js installed, run `node tests/selection.js` and `node tests/request-ordering.js` for path selection, model labels and delayed replies. Node.js is optional for running the app.
+`Rscript tests/check.R` runs numerical tests and compares browser ensemble calculations with R when Node.js and jsonlite are available. With Node.js installed, run `node tests/selection.js` and `node tests/request-ordering.js` for path selection, model labels and delayed replies. Run `node tests/root-rendering.js` from the repository root to exercise the browser renderer with R-generated fixtures. It uses Rscript and jsonlite. Node.js is optional for running the app.
 
 ## Planned lessons
 

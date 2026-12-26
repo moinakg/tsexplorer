@@ -13,9 +13,24 @@ experiment <- function(radius, angle, seed, count = 1L,
   model_experiment(model, seed, count, method, bandwidth)
 }
 
-# Preserve the single-pair display fields for the introductory editor.
+# One nonnegative reference frequency per factor. Keep multiplicity and IDs
+# even when two factors have the same frequency or root.
+factor_system <- function(f) {
+  if (f$type == "real") {
+    frequency <- if (f$root > 0) 0 else .5
+    reciprocal <- 1 / f$root
+  } else {
+    frequency <- f$angle_degrees / 360
+    reciprocal <- 1 / f$radius
+  }
+  list(id = f$id, reciprocal = reciprocal, frequency = frequency,
+       period = spectral_period(frequency))
+}
+
+# Preserve the original single-pair fields for existing R lesson callers.
 model_geometry <- function(model) {
   result <- model[c("factors", "phi", "order", "positions", "stationary", "innovation_variance")]
+  result$systems <- lapply(model$factors, factor_system)
   f <- model$factors[[1]]
   if (length(model$factors) == 1L && f$type == "complex_pair") {
     result$radius <- f$radius
