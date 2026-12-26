@@ -1,4 +1,4 @@
-# Generalized AR(p) Root Geometry Explorer
+# Stochastic Process Explorer — Generalized AR(p) implementation plan
 
 **Implementation plan for Codex CLI · Start with Phase 1 only.**
 
@@ -12,7 +12,7 @@ From the repository root in WSL2, give Codex this prompt for the first session.
 
 After reviewing a phase, use the same prompt with the next phase number. To resume unfinished work, name the same phase and ask Codex to continue from the recorded checks.
 
-- [ ] Phase 1 — Generalized AR(p) engine with the original UI
+- [ ] Phase 1 — Generalized AR(p) engine, explorer naming and dynamic model badge
 - [ ] Phase 2 — Shared factor representation
 - [ ] Phase 3 — Real roots, AR(1) and both AR(2) configurations
 - [ ] Phase 4 — AR(3) and mixed dynamics
@@ -60,7 +60,14 @@ These findings refer to [the three-process baseline](https://github.com/moinakg/
 
 ## Phase 1 — Generalized AR(p) computational engine
 
-**Deliverable** — Add `R/ar_model.R` and use it behind the current AR(2) workflow. Preserve the UI, message fields, seed behavior and opening plots. First identify hard-coded AR(2) assumptions in [model.R](../../model.R), [app.R](../../app.R), [lab.js](../../www/lab.js) and the tests.
+**Deliverable** — Add `R/ar_model.R` and use it behind the current AR(2) workflow. Preserve existing controls, message fields, seed behavior and opening plots. Limit visible changes to the names and badge below. First identify hard-coded AR(2) assumptions in [model.R](../../model.R), [app.R](../../app.R), [lab.js](../../www/lab.js) and the tests.
+
+### Explorer naming and dynamic model badge
+
+- Keep **Time Series Explorer** as the project name. Remove the static `/ AR(2)` suffix from the project label in [app.R](../../app.R). Set the main heading to **Stochastic Process Explorer**.
+- Title the root-editing panel **Root Geometry**. Keep the lag-polynomial convention explicit in the canvas description or caption, alongside the drag and slider instructions.
+- Place a compact, accessible text badge near the main heading. Label it as the upper model and display `AR(p)` with the actual order substituted, for example `AR(2)`. Derive the order from the accepted model's coefficient count, including any zero intermediate coefficients. Handle a single coefficient even if Shiny serializes it as a scalar.
+- Update the badge through the existing revision-checked model result handler in [lab.js](../../www/lab.js). Keep the order visible when stationary plots pause. The lower process selector, pinned path, spectral settings and reseeding must not change the model label. Do not add a server request or expose an order selector in Phase 1.
 
 ### Conventions and interface
 
@@ -105,6 +112,8 @@ Fix the request-ordering bug in [lab.js](../../www/lab.js). Starting with one pa
 
 ### Phase 1 acceptance
 
+- Verify the project label, main heading, Root Geometry panel and a single AR(2) badge on startup and Reset. Check narrow and desktop layouts for overlap with Reset. Switch the lower view to Random walk and Random level + noise, then cross the unit circle. Confirm the badge still identifies the upper AR(2) model.
+- Test badge formatting with AR(1) through AR(4) fixtures independently of the current editor, including a zero intermediate coefficient. Verify stale responses cannot overwrite a newer badge.
 - Preserve the original AR(2) results and interactions apart from the batch fix. Validate orders 1–4 and selected higher orders, polynomial signs, round trips with multiplicity, repeated roots, variance, spectral integration, invalid inputs and boundary cases.
 - Add regression tests for the seed-35 fixture, paired-input invariants across models and burn-in lengths, configurable sample length and batch equivalence for all three processes.
 - Run `Rscript tests/check.R`, `node tests/selection.js`, the new request-ordering test and `node --check` on each browser script. Record the exact commands and results.
