@@ -140,7 +140,56 @@ This example is AR(3). Factor A alone is the existing default. Count each real r
 
 Validate IDs, types, finite parameters, legal angle and radius ranges, order, seed and sample size on the server. Preserve revision checks, session isolation, batch limits and reuse of the saved realization for spectral edits. Keep request bounds separate from the R mathematics.
 
+### Phase 1 review findings to address in Phase 2
+
+Use [3293c8e](https://github.com/moinakg/tsexplorer/commit/3293c8e831d4ce213e50bd561b4c54b5a0211d4a) as the regression baseline. Implement the shared representation behind the current AR(2) controls. Exercise other orders through fixtures. Leave the graphical factor editor for Phase 3.
+
+#### 1. Validate the model once and reuse it
+
+The current coefficient-based functions recover roots for variance, ACF, density, peak detection and each simulated path. A 50-path request can repeat root recovery 54 times. Repeated roots can also split numerically during recovery.
+
+- Build one validated R model from the supplied factors. Retain stable IDs and display order, original lag roots with multiplicity, coefficients, derived order, per-root positions, overall stationarity and innovation variance. Keep seed, sample length and request revision separate from factor identity.
+- Classify the supplied geometry directly using the engine's tolerance. Pass the validated model to the calculations and every path in a batch. Keep standalone coefficient-based functions available for callers without factors. Never trust a client-supplied validation flag or derived coefficients.
+- Keep the opening AR(2) lesson's 1,500-step history. Document how other configurations select automatic burn-in without shifting retained shocks or Z. Preserve the paired walk and random-level process. If a spectrum has no isolated peaks, display an unavailable peak and period without indexing an empty result.
+
+**Verify** — Instrument root recovery in a test. A factor-based +50 request should make zero calls to `ar_roots()`. Compare results with the standalone functions for well-conditioned fixtures. Test repeated and coincident factors, reordering, intermediate zero coefficients and the seed-35 baseline. Check empty peak handling separately.
+
+#### 2. Recover from validation and numerical failures
+
+The current Shiny handler can exit without a reply, leaving the browser pending. A stationary model can also have an ill-conditioned Yule–Walker system. Preserve the numerical safeguards and distinguish these outcomes.
+
+| Outcome | Required behavior |
+| --- | --- |
+| Stationary and reliable | Render the new results normally. |
+| Stationary but numerically unreliable | Keep the stationary classification, show a numerical warning and mark affected results unavailable. |
+| Boundary or inside the unit circle | Identify the root position and pause causal stationary calculations. |
+| Invalid factor payload | Reject the edit with a specific validation message and allow correction. |
+
+- In [app.R](../../app.R), return a structured failure for rejected requests and numerical exceptions. Include the request revision, a machine-readable category and a learner-facing message. Use a request identifier that remains available even when factor validation fails. Avoid silent validation exits for requests awaiting a reply.
+- In [model-requests.js](../../www/model-requests.js) and [lab.js](../../www/lab.js), ignore stale errors just like stale successes. For the current failure, clear pending state, unlock editing and Reset, preserve editable geometry and allow a same-input retry. Do not advance the accepted seed or append partial paths. Clear or label stale outputs and prevent spectral edits from using a trace from another model.
+
+**Verify** — Test malformed factors, an exact unit root, an inside root and a forced solver failure for a stationary model. Use four real roots at +1.01 as a conditioning stress case. Do not depend on a particular platform's condition estimate for the error-handler test. Verify retry, correction, Reset and a stale failure arriving after a newer request. A rejected model must not terminate the Shiny session.
+
+#### 3. Compare model content when suppressing duplicate requests
+
+Replace the radius-and-angle comparison with a canonical representation of the mathematical factors. Normalize validated numeric values and units, sort a copy by factor type and parameters, and retain duplicates. Include signed real roots, pair radii and angles, and innovation variance. Exclude IDs, selection, colors and display order. Preserve those separately for editing. Avoid rounding distinct nearby roots into one.
+
+| Action | Expected behavior |
+| --- | --- |
+| Select, recolor or reorder factors | Preserve the ensemble, pinned path, seed and in-flight batch. Send no simulation request. |
+| Change a root, multiplicity, factor type or innovation variance | Start a new ensemble for the changed model. Supersede obsolete requests using revisions. |
+| Change estimator, bandwidth or scale | Reuse the accepted realization. Request only the spectral calculation when needed. |
+| Add paths, reseed or Reset | Honor the explicit action even for identical factors. Reset supersedes pending work. |
+
+Track sample length separately for simulation compatibility. Never combine paths of different lengths. Distinguish the pending request from the last accepted model so a failure cannot suppress a retry.
+
+**Verify** — Extend [tests/request-ordering.js](../../tests/request-ordering.js). Reorder equivalent factors during a delayed +50 request and retain seeds 35–85 exactly once. Test distinct IDs for coincident factors, adding or removing one repeated factor, variance changes, genuine edit cancellation, stale replies and same-model Reset. Verify display-only edits preserve the pinned path.
+
+### Phase 2 acceptance
+
 **Acceptance** — Reordering factors leaves the process unchanged within tolerance. Crossing or coincident factors remain distinguishable by ID. Reject malformed requests. Reproduce the initial model, ensemble and spectral controls through the new representation.
+
+Run `Rscript tests/check.R`, `node tests/selection.js`, `node tests/request-ordering.js` and syntax checks for changed browser scripts. In live Shiny, verify the upper badge, Parzen default at lag 50, paired ensembles, spectral edits, boundary pause, failure recovery and Reset. Record results and any skipped checks in [development status](../development-status.md). Stop for review before Phase 3.
 
 ## Phase 3 — Real roots and AR(1)
 
