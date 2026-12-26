@@ -215,11 +215,46 @@ Use [dcc28f3](https://github.com/moinakg/tsexplorer/commit/dcc28f38c38728d7f3d5e
 
 ### 3B — Add a configuration selector and AR(1) controls
 
+Work through 3B.1–3B.5 in order. Keep the app runnable after each increment. When asked for one increment, run its checks, update [development status](../development-status.md) and stop. Mark 3B complete only after all five pass.
+
+#### Phase 3A review findings
+
+| Finding | Reproduction or risk at [46c8ce2](https://github.com/moinakg/tsexplorer/commit/46c8ce2) | Address in |
+| --- | --- | --- |
+| A. Pair-only controls | With a synthetic real root of −1.25, **Try radius 1.05** calls `setPair()` and submits a pair at 1.05 and ±60°. This becomes reachable when AR(1) is enabled. | 3B.2, 3B.4 |
+| B. Competing edits | Drag to radius 1.00 and angle 90°, then set the slider to 1.05 before releasing. Pointer release submits the stale 1.00 preview over the newer edit. | 3B.1 |
+| C. Request coverage | `show()` in [root-rendering.js](../../tests/root-rendering.js) changes the pair angle and injects a fixture with the same revision. A real-root reply can pass even if the browser sent a pair. | 3B.5 |
+
+#### 3B.1 — Editor state and drag lifecycle
+
+- [ ] Add a shared `cancelDrag()` in [roots.js](../../www/roots.js). Clear preview ownership before releasing pointer capture and restore controls from committed factors. Keep [lab.js](../../www/lab.js) responsible for model commits and requests.
+- Capture the new control value before restoring the controls. Apply it to the committed model so unrelated preview values cannot leak into the edit. Cancel active drags on slider or numeric edits, sign or configuration changes, presets, Reset and programmatic factor replacement.
+- **Check** — Reproduce B from the opening pair. Expect one slider request at 1.05 and the committed 60° angle. Late move, release and capture-loss events must have no effect. Verify ordinary dragging still submits once on release and cancellation submits nothing.
+
+#### 3B.2 — Configuration selector
+
 - [ ] Add a keyboard-accessible selector for **One real root**, **Two real roots** and **Complex conjugate pair**. Enable the single and pair choices now. Enable the two-real-root choice in 3C. Replace the factor collection atomically, with no empty or over-order intermediate request.
 - Use +1.25 for a new single root and radius 1.25 at ±60° for the opening pair. Retain the accepted seed on configuration edits. A genuine model change starts a fresh ensemble. Pure selection or display changes preserve paths and pins.
-- Constrain real-root drags to the real axis. Provide explicit sign selection, positive magnitude, synchronized slider and numeric entry, and keyboard controls. Prevent zero and invalid intermediate submissions. Show inside, boundary and outside states for both signs. Clear unavailable stationary outputs while keeping geometry editable.
+- Guard pair-only handlers, including `readPair()` and **Try radius 1.05**, before enabling AR(1). Hide unsupported controls until their real-root behavior is available. Allow model-type changes only through explicit configuration choices, model presets or Reset.
+- **Check** — Switch from the opening pair to one real root and back using the keyboard. Inspect each outgoing collection. Repeat during a drag and verify that releasing the old pointer cannot restore the previous configuration.
+
+#### 3B.3 — Signed real-root editing
+
+- [ ] Constrain real-root drags to the real axis. Provide explicit sign selection, positive magnitude, synchronized slider and numeric entry, and keyboard controls. Prevent zero and invalid intermediate submissions. Show inside, boundary and outside states for both signs. Clear unavailable stationary outputs while keeping geometry editable.
 - **Precision policy** — Retain magnitudes 0.80–1.80 in 0.01 steps and pair angles 15–165° in whole degrees. Apply the same rules to dragging, sliders, numeric entry and server-side editor validation. Explain off-step inputs. Keep the general engine independent of editor precision. Preserve the original pair’s 1,500-step baseline and use the existing adaptive policy for real factors. If finer entry is introduced later, validate persistence-based burn-in before allowing it, preserving retained shocks and Z.
+- **Check** — Try both signs at magnitudes 1.25, 1.01, 1.00 and 0.99. Verify synchronized controls, stable factor ID and recovery across the boundary. Reject zero, blank input and 1.0001 without changing the committed model. Exercise server validation directly as well.
+
+#### 3B.4 — Context-sensitive teaching interface
+
+- [ ] Adapt the shortcut, instructions, labels, status and preset descriptions to the active configuration. Hide angle controls and pair-specific prompts in real mode. Explain persistence for a positive root and alternating correlations for a negative root. Identify presets that switch models.
+- **Check** — The 1.05 shortcut must preserve the real root’s sign and ID (−1.25 → −1.05 and +1.25 → +1.05) or the pair’s committed angle. Check the badge, pause message, linked plots and Reset. Restore the original pair controls and teaching text when switching back.
+
+#### 3B.5 — Request round trips and regression tests
+
+- [ ] Retain the existing renderer fixtures. Add tests that drive the actual controls, inspect the outgoing Shiny model payload and generate the corresponding R reply from those factors. Match the revision and verify the rendered result. Assert factor count, ID, type, signed value or radius and angle, accepted seed and badge at each step.
+- Exercise opening pair → +1.25 → −1.25 → −1.05 via shortcut → −1.00 (paused) → −1.01 (recovered) → opening pair. Test Reset separately from a changed model. Require one request per committed model change and none for previews, rejected edits, stale releases or display-only changes. Check fresh ensembles on model changes and retained paths and pins on display-only changes.
 - **Check** — Switch directly from the opening pair to AR(1) and back. Test ±1.25, ±1.01, ±1, ±0.99, zero and an off-step magnitude of 1.0001. Verify φ = 1/r, ρ(k) = φᵏ and γ(0) = σ²/(1−φ²) for stationary AR(1). Confirm the badge, pause, recovery and Reset.
+- Run `Rscript tests/check.R`, `node tests/root-rendering.js`, `node tests/request-ordering.js`, `node tests/selection.js` and any new tests. Start Shiny with `bash run.sh` and verify the sequence in a connected browser, including the opening coefficients (0.8, −0.64), seed changes and linked plots. Record checks run and any gaps.
 
 ### 3C — Edit two real roots independently
 
