@@ -30,13 +30,13 @@ input[type=range] {width:100%;accent-color:#00726c;margin-top:8px}
 @media(max-width:670px){.layout{grid-template-columns:1fr}main{padding:0}.toolbar{margin-bottom:16px}}
 .guide {margin-top:18px;border-top:1px solid #dbe3ea;padding-top:14px;font-size:14px}
 .guide p:last-child {margin-bottom:0}
-:is(#roots,#moments,#spectralSummary) {width:100%;font-variant-numeric:tabular-nums;margin-bottom:10px}
-:is(#roots,#moments,#spectralSummary) th,:is(#roots,#moments,#spectralSummary) td {padding:6px;text-align:right;border-bottom:1px solid #dbe3ea}
-:is(#roots,#moments,#spectralSummary) th {font-size:13px;color:#52687a;background:#f3f6f8}
-:is(#roots,#moments,#spectralSummary) th:first-child,:is(#roots,#moments,#spectralSummary) td:first-child {text-align:left}
-@media(max-width:500px){:is(#roots,#moments,#spectralSummary) {font-size:12px}:is(#roots,#moments,#spectralSummary) th,:is(#roots,#moments,#spectralSummary) td {padding:4px;overflow-wrap:anywhere}}
+:is(#roots,#moments,#spectralSummary,#comparison) {width:100%;font-variant-numeric:tabular-nums;margin-bottom:10px}
+:is(#roots,#moments,#spectralSummary,#comparison) th,:is(#roots,#moments,#spectralSummary,#comparison) td {padding:6px;text-align:right;border-bottom:1px solid #dbe3ea}
+:is(#roots,#moments,#spectralSummary,#comparison) th {font-size:13px;color:#52687a;background:#f3f6f8}
+:is(#roots,#moments,#spectralSummary,#comparison) th:first-child,:is(#roots,#moments,#spectralSummary,#comparison) td:first-child {text-align:left}
+@media(max-width:500px){:is(#roots,#moments,#spectralSummary,#comparison) {font-size:12px}:is(#roots,#moments,#spectralSummary,#comparison) th,:is(#roots,#moments,#spectralSummary,#comparison) td {padding:4px;overflow-wrap:anywhere}}
 .overlay {margin-top:18px}
-#paths {height:clamp(220px,26vw,320px);margin:10px 0}
+#paths,#walkPaths {height:clamp(220px,26vw,320px);margin:10px 0}
 #pathCount {color:#253786;font-weight:600}
 #clearPaths {font-size:13px;padding:5px 10px}
 #clearPaths:disabled {opacity:.5;cursor:default;background:white}
@@ -54,15 +54,19 @@ input[type=range] {width:100%;accent-color:#00726c;margin-top:8px}
 .layers .average {border-color:#c34d00;border-width:3px}
 .layers .band {border:0;background:rgba(222,112,26,.23);height:12px}
 .layers .zero {border-top:2px dashed #004b40}
-.layers .bounds {border-top:2px dotted #007970}
+.layers .bounds {
+  border:0;height:5px;
+  background:linear-gradient(#ffed38,#ffed38) left center/100% 3px no-repeat #283546;
+  mask:repeating-linear-gradient(to right,black 0 9px,transparent 9px 13px);
+}
 .layers label:has(:disabled) {color:#657887}
 summary {cursor:pointer;color:#006c66;font-weight:600}
 details p {margin-top:10px}
 .pathPlot {position:relative;margin:10px 0}
-#paths {margin:0}
-#cursorTrack {position:absolute;inset:12px 16px 30px 54px;cursor:ew-resize;touch-action:pan-y}
-#cursor {position:absolute;top:0;bottom:0;border-left:2px solid #193349;box-shadow:0 0 0 1px #ffffffb0}
-#cursor:before {content:"";position:absolute;left:-6px;top:-5px;width:10px;height:10px;background:#193349;border-radius:50%}
+#paths,#walkPaths {margin:0}
+#cursorTrack,#walkTrack,#varianceTrack,#meanTrack {position:absolute;inset:12px 16px 30px 54px;cursor:crosshair;touch-action:pan-y}
+#cursor,#walkCursor,#varianceCursor,#meanCursor {cursor:ew-resize;position:absolute;top:0;bottom:0;border-left:2px solid #193349;box-shadow:0 0 0 1px #ffffffb0}
+#cursor:before,#walkCursor:before,#varianceCursor:before,#meanCursor:before {content:"";position:absolute;left:-6px;top:-5px;width:10px;height:10px;background:#193349;border-radius:50%}
 .distribution {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:24px;align-items:center;margin:14px 0}
 .overlay .timeChoice {display:flex;align-items:center;gap:8px;margin:8px 0 14px}
 .timeChoice output {min-width:3ch}
@@ -91,9 +95,64 @@ details p {margin-top:10px}
 #spectrumGuide li {margin:6px 0}
 #spectrumGuide a {color:#006c66;text-decoration:underline;text-underline-offset:2px}
 .presetChoices,#steps {display:flex;flex-wrap:wrap;gap:6px}
-#experiments button {padding:6px 10px;font-size:13px}
+#experiments button,#ensembleLessons button {padding:6px 10px;font-size:13px}
 .presetChoices button[aria-pressed=true] {color:white;background:#006c66}
 #experiments button[aria-disabled=true] {opacity:.55;cursor:default}
-#exercise {margin-top:12px;padding:12px;background:#f3f6f8;border-radius:8px}
+#exercise,#lessonCard {margin-top:12px;padding:12px;background:#f3f6f8;border-radius:8px}
 #exercise p {margin:6px 0 10px}
 #exercise #question {margin:10px 0 0;font-weight:600}
+#picker {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;font-size:13px}
+#picker button,#pathNumber {border:1px solid #bacbd5;border-radius:7px;padding:5px 8px}
+#pathNumber {width:72px}
+#picker button:disabled {opacity:.5;cursor:default}
+#selectedSeed {color:#253786;font-weight:600}
+#highlight,#walkHighlight {height:100%;pointer-events:none}
+#pathPreview,#walkPreview {position:absolute;background:#193349;color:white;border-radius:6px;padding:4px 7px;pointer-events:none;font-size:12px;max-width:100%}
+#cursor:after,#walkCursor:after {content:"";position:absolute;inset:-10px -7px 0 -9px}
+#ensembleTabs {display:flex;gap:6px;margin:16px 0;border-bottom:1px solid #bacbd5}
+#ensembleTabs button {border:0;border-radius:6px 6px 0 0;border-bottom:3px solid transparent}
+#ensembleTabs [aria-selected=true] {color:#006c66;background:#ebf6f5;border-color:#006c66}
+#meanTrack,#varianceTrack {cursor:ew-resize}
+#means {height:clamp(190px,20vw,250px)}
+.meanKey {display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px}
+.meanKey span:before {content:"";display:inline-block;width:20px;vertical-align:middle;margin-right:6px;border-top:3px solid #7944a6}
+.meanKey span:nth-child(2):before {border-top:2px solid #c34d00}
+.meanKey #levelKey:before {border-top:3px dotted #7944a6}
+.meanKey span:nth-child(3):before {border-top:2px dashed #006c66}
+.meanOptions {margin:16px 0 8px;font-size:14px}
+#meanHeading {margin:0;font-size:15px;font-weight:600}
+#timeMode {border:1px solid #bacbd5;border-radius:6px;padding:5px;background:white}
+#meanPanel p {margin:10px 0;font-size:14px}
+.processChoice {display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin:12px 0 6px}
+.processChoice select {padding:5px 8px;border:1px solid #bacbd5;border-radius:8px;background:white}
+#processHint {flex:1 1 310px}
+#comparePanel {margin-bottom:10px}
+#compareScale {padding:5px 8px;border:1px solid #bacbd5;border-radius:8px;background:white}
+#comparePanel p {margin:8px 0}
+#arTitle,#walkPlot h3 {font-size:16px;font-weight:600;margin:16px 0 0}
+#arTitle small,#walkPlot small {margin-left:8px;font-variant-numeric:tabular-nums}
+.overlay.comparing .processChoice {display:none}
+.overlay.comparing #paths,#walkPaths {height:clamp(180px,22vw,250px)}
+@media(max-width:520px){#ensembleTabs button {padding:7px 4px;font-size:13px}}
+#pairedDiagnostics {accent-color:#006c66}
+.pairedHistograms {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:12px 0}
+.pairedHistograms h3 {font-size:15px;margin:0 0 8px}
+.pairedHistograms small,#varianceNote {color:#95470c;font-size:13px}
+#pairedMoments {width:100%;font-variant-numeric:tabular-nums;margin:14px 0 24px}
+#pairedMoments th,#pairedMoments td {text-align:right;padding:5px 8px;border-bottom:1px solid #dbe3ea}
+#pairedMoments th {background:#f3f6f8;font-size:13px}
+#pairedMoments th[scope=row],#pairedMoments th[rowspan] {text-align:left}
+#pairedMoments th[colspan] {text-align:center}
+#varianceScale {background:white;border:1px solid #bacbd5;border-radius:8px;padding:5px}
+.varianceLayers {display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0;font-size:13px}
+.varianceLayers span {display:inline-block;width:22px;vertical-align:middle;margin:0 6px;border-top:2px solid #5062bf}
+.varianceLayers .walkTheory,.varianceLayers .walkSample {border-color:#c34d00}
+.varianceLayers .arTheory,.varianceLayers .walkTheory {border-top-style:dashed}
+#variancePlot {height:245px}
+#pairedDiagnostics p {margin-top:10px}
+@media(max-width:700px){.pairedHistograms{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){#pairedMoments th,#pairedMoments td {font-size:12px;padding:5px 2px;overflow-wrap:anywhere}#pairedMoments{table-layout:fixed}}
+
+#lessonCard p {margin:6px 0}
+#lessonCard .presetChoices {margin:10px 0}
+#lessonReading {font-variant-numeric:tabular-nums;color:#253786}

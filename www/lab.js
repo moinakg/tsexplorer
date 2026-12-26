@@ -10,7 +10,15 @@ $(function () {
   let revision = 0, pending = false;
   const pathScale = el("pathScale");
   const layers = document.querySelectorAll(".layers input");
+  const processChoice = document.querySelector(".processChoice select");
+  const pairs = new Map();
+  // Keep a stable Map for the picker. Its values reference the active paths.
   const paths = new Map();
+  const comparing = () => !el("comparePanel").hidden;
+  const walkMode = () => !comparing() && processChoice.value === "walk";
+  const levelMode = () => !comparing() && processChoice.value === "level";
+  const stationaryTheory = () => levelMode() ? result.levelTheory : result;
+  const marginal = (key, t) => walkMode() ? result.walkTheory[key][t] : stationaryTheory()[key];
 
   function surface(id) {
     const canvas = el(id), w = canvas.clientWidth, h = canvas.clientHeight;
@@ -110,6 +118,9 @@ $(function () {
       button.disabled = !paths.size || (button.dataset.addSample && !remaining);
       button.setAttribute("aria-disabled", pending || button.disabled);
     }
+    for (const button of lessonButtons) button.disabled = pending || !paths.size;
+    for (const button of jumps) button.disabled = !paths.size;
+    processChoice.disabled = pending || !paths.size;
     el("clearPaths").disabled = pending || paths.size < 2;
     el("capacity").textContent = remaining === 0
       ? "Limit of " + maxPaths + " reached. Choose Keep latest only to make room."
@@ -119,38 +130,356 @@ $(function () {
   const timeChoice = document.querySelector(".timeChoice input");
   const gaussian = document.querySelector(".densityToggle input");
   const track = el("cursorTrack");
-  let stats, hist;
+  const primary = {id:"paths", paths, track, cursor:el("cursor"), tip:el("pathPreview"), highlight:"highlight"};
+  const partner = {id:"walkPaths", paths:new Map(), track:el("walkTrack"), cursor:el("walkCursor"),
+                   tip:el("walkPreview"), highlight:"walkHighlight", walk:true};
+  let stats;
 
   function refreshEnsemble() {
+    paths.clear();
+    primary.walk = walkMode();
+    partner.paths.clear();
+    for (const [key, pair] of pairs) {
+      paths.set(key, primary.walk ? pair.walk : levelMode() ? pair.level.values : pair.ar);
+      if (comparing()) partner.paths.set(key, pair.walk);
+    }
+    partner.stats = comparing() ? ensembleStats(Array.from(partner.paths.values())) : null;
     const rows = Array.from(paths.values());
-    stats = ensembleStats(rows);
-    hist = rows.length ? marginalHistograms(rows, 4 * result.sd, Math.max(...result.gaussian)) : null;
+    primary.stats = stats = ensembleStats(rows);
+    primary.hist = partner.hist = null;
+    const walk = walkMode();
+    el("arAverage").hidden = walk || levelMode();
+    el("levelAverage").hidden = el("levelKey").hidden = !levelMode() || !rows.length;
+    el("walkAverage").hidden = !walk || !rows.length;
+    el("processHint").textContent = !rows.length ? "All processes pause until the AR(2) roots are outside the unit circle." :
+      levelMode() ? "Each path gets its own fixed level Z. At every step we add fresh noise to that level. Both the level and the noise have mean zero and SD 1 across simulations." :
+      walk ? "Each walk starts at zero and adds one random step at a time. Its mean stays at zero across the population, but its variance grows with time."
+           : "Compare the paths at different times. Do they stay centered around zero with roughly the same spread?";
+    el("distributionHint").textContent = walk
+      ? "Move the cursor from observation 1 to 500. The bell curve spreads out as the walk accumulates random steps. The theoretical variance equals the observation number."
+      : "Each path contributes one value at the cursor. The stationary model has the same distribution at every time, but finite samples vary by chance.";
+    pathScale.options[0].textContent = walk ? "Theoretical (±4 SD at 500)" : "Theoretical (±4 SD)";
+    el("histRange").textContent = walk ? "Value of Xₜ · Fixed range ±4 SD at observation 500" : "Value of Xₜ · Fixed range ±4 theoretical SD";
+    if (comparing()) pathScale.options[0].textContent = "Theoretical (±4 SD at 500)";
+    if (!rows.length) return;
+    for (const view of comparing() ? [primary,partner] : [primary]) {
+      const curve = view.walk ? result.walkTheory.gaussian : stationaryTheory().gaussian;
+      const sd = view.walk ? result.walkTheory.sd.at(-1) : stationaryTheory().sd;
+      view.hist = marginalHistograms(Array.from(view.paths.values()), 4*sd, Math.max(...curve), view.walk ? 80 : 20);
+    }
   }
+
+  const meanPanel = el("meanPanel"), timeMode = el("timeMode");
+  const tabs = Array.from(el("ensembleTabs").querySelectorAll("button"));
+  let selectedSeed, running;
+
+  function compareMoments() {
+    if (meanPanel.hidden) return;
+    const t = +timeChoice.value - 1;
+    const full = timeMode.value === "full";
+    const n = full ? running?.length : t + 1;
+    const cells = el("comparison").querySelectorAll("td");
+    timeMode.disabled = el("meanTrack").hidden = !running;
+    el("meanCursor").style.left = 100*t/499 + "%";
+    if (!running) {
+      el("meanHeading").textContent = "Simulation paused";
+      el("timeColumn").textContent = "Selected path";
+      el("ensembleColumn").textContent = "Ensemble";
+      cells.forEach(cell => cell.textContent = "—");
+      el("comparisonNote").textContent = "Move the roots outside the unit circle to resume.";
+      return;
+    }
+    const path = running[n-1], sd = stats.sd?.[t];
+    el("meanHeading").textContent = "Realization " + el("pathNumber").value + " · Seed " + selectedSeed;
+    el("timeColumn").textContent = "Path · 1–" + n;
+    el("ensembleColumn").textContent = "Ensemble · t = " + (t+1);
+    if (levelMode()) {
+      el("levelAverage").textContent = "This process is stationary. Its mean is zero, its variance is 2 and any two different times have covariance 1 because they share Z. " +
+        "On one path, averaging smooths out the noise but keeps Z. The running mean approaches that path’s level, so the process is not mean ergodic. " +
+        "Try selecting another path. Across many independent paths, the levels average toward zero. " +
+        "At observation " + (t+1) + ", the variance of the running mean across paths is 1 + 1/t = " +
+        result.levelTheory.meanVariance[t].toFixed(3) + ". The table’s theory column describes individual observations.";
+    }
+    if (walkMode()) {
+      el("walkAverage").textContent = "At observation " + (t+1) +
+        ", the theoretical variance of the running mean is " +
+        result.walkTheory.meanVariance[t].toFixed(3) +
+        ". A walk carries earlier shocks forward. Its time average does not settle at zero, even though the population mean is zero at every time. Theory in the table describes the walk at the cursor.";
+    }
+    const values = [path.mean, stats.mean[t], 0,
+                    path.variance, sd == null ? null : sd*sd, marginal("variance",t),
+                    path.sd, sd, marginal("sd",t), n, paths.size, null];
+    cells.forEach((cell,i) => {
+      const value = values[i];
+      cell.textContent = value == null ? "—" : i >= 9 ? String(value) : value.toFixed(3);
+    });
+    el("comparisonNote").textContent = (full
+      ? "The table uses the whole selected path. The graph still shows its running mean. "
+      : "The table uses the selected path through the cursor. ") +
+      "Count gives observations for the path and realizations for the ensemble." +
+      (n === 1 || paths.size === 1 ? " Sample variance and SD need at least two values." : "");
+  }
+
+  function drawMeans() {
+    if (meanPanel.hidden) return;
+    compareMoments();
+    if (!running) {
+      const p = surface("means");
+      p.text("Stationary view paused",p.w/2,p.h/2);
+      return;
+    }
+    const z = levelMode() ? pairs.get(selectedSeed).level.z : 0;
+    if (levelMode()) el("levelKey").textContent = "Selected level Z = " + z.toFixed(3);
+    const peak = Math.max(Math.abs(z), ...running.map(v => Math.abs(v.mean)), ...stats.mean.map(Math.abs));
+    const limit = Math.max(.01, Math.ceil(peak*100)/100);
+    const plot = axes("means",1,500,-limit,limit,[1,100,200,300,400,500],true);
+    if (levelMode()) plot([[1,z],[500,z]], "#7944a6", 2, [2,4]);
+    plot(stats.mean.map((v,i) => [i+1,v]), "#c34d00", 1.6);
+    plot(running.map((v,i) => [i+1,v.mean]), "#7944a6", 2.3);
+    plot([[1,0],[500,0]], "#006c66", 1.6, [7,4]);
+  }
+
+  function selectPath(key) {
+    selectedSeed = key;
+    running = paths.has(key) ? runningMoments(paths.get(key)) : null;
+    drawMeans();
+    readLesson();
+  }
+
+  const lessonButtons = document.querySelectorAll("#ensembleLessons [data-lesson]");
+  const jumps = document.querySelectorAll("#ensembleLessons [data-time]");
+  let lesson;
+
+  function showLesson(key) {
+    lesson = key;
+    el("lessonCard").hidden = !key;
+    for (const button of lessonButtons) {
+      const active = button.dataset.lesson === key;
+      button.setAttribute("aria-pressed", active);
+      const prompt = el("lesson-" + button.dataset.lesson);
+      prompt.hidden = !active;
+      prompt.querySelector("details").open = false;
+    }
+  }
+
+  function readLesson() {
+    if (!lesson) return;
+    const reading = el("lessonReading");
+    if (!running) {
+      reading.textContent = "Move the roots outside the unit circle to resume.";
+      return;
+    }
+    const t = +timeChoice.value, i = t - 1;
+    const parts = ["t = " + t, paths.size + (paths.size === 1 ? " path" : " paths")];
+    if (lesson === "growth") {
+      parts.push("AR(2) variance (theory) " + result.variance.toFixed(3),
+                 "Walk variance (theory) " + result.walkTheory.variance[i]);
+    } else {
+      parts.push("Ensemble mean " + stats.mean[i].toFixed(3));
+      if (lesson === "spread") {
+        parts.push(stats.sd ? "Sample SD " + stats.sd[i].toFixed(3) : "Add a path to estimate SD",
+                   "Theoretical SD " + result.sd.toFixed(3));
+      } else {
+        parts.push("Running mean " + running[i].mean.toFixed(3));
+        if (lesson === "offset") parts.push("Level Z " + pairs.get(selectedSeed).level.z.toFixed(3));
+      }
+    }
+    reading.textContent = parts.join(" · ");
+  }
+
+  for (const button of lessonButtons) button.onclick = () => {
+    const key = button.dataset.lesson;
+    const compare = key === "growth", spread = key === "spread";
+    showLesson(key);
+    if (!compare) processChoice.value = key === "offset" ? "level" : "ar";
+    pathScale.value = "theoretical";
+    timeChoice.value = compare || key === "time" ? 1 : spread ? 250 : 500;
+    el("soloPath").checked = false;
+    el("individual").checked = true;
+    el("average").checked = el("band").checked = spread;
+    el("bounds").checked = spread || compare;
+    el("zero").checked = !compare;
+    if (compare) {
+      el("compareScale").value = "independent";
+      varianceScale.value = "linear";
+      for (const input of varianceLayers) input.checked = true;
+    } else if (!spread) timeMode.value = "cumulative";
+    setTab(el(compare ? "compareTab" : spread ? "distributionTab" : "meanTab"), true);
+  };
+  for (const button of jumps) button.onclick = () => {
+    timeChoice.value = button.dataset.time;
+    moveCursor();
+  };
+  showLesson(null);
+
+  function setTab(active, fromLesson = false) {
+    if (!fromLesson && (active.getAttribute("aria-selected") !== "true" || !paths.size)) showLesson(null);
+    for (const tab of tabs) {
+      const chosen = active === tab;
+      tab.setAttribute("aria-selected", chosen);
+      tab.tabIndex = chosen ? 0 : -1;
+      el(tab.getAttribute("aria-controls")).hidden = !chosen;
+    }
+    document.querySelector(".overlay").classList.toggle("comparing", comparing());
+    el("arTitle").hidden = el("walkPlot").hidden = el("pairedDiagnostics").hidden = !comparing();
+    refreshEnsemble();
+    drawPaths();
+  }
+  for (const tab of tabs) {
+    tab.onclick = () => setTab(tab);
+    tab.onkeydown = event => {
+      if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+      event.preventDefault();
+      const offset = event.key === "ArrowRight" ? 1 : -1;
+      const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length-1] :
+        tabs[(tabs.indexOf(tab) + offset + tabs.length) % tabs.length];
+      setTab(next);
+      next.focus();
+    };
+  }
+  timeMode.onchange = compareMoments;
+  const meanTrack = el("meanTrack");
+  meanTrack.onpointerdown = event => {
+    meanTrack.setPointerCapture(event.pointerId);
+    selectTime(event);
+  };
+  meanTrack.onpointermove = event => {
+    if (meanTrack.hasPointerCapture(event.pointerId)) selectTime(event);
+  };
+
+  const varianceLayers = Array.from(document.querySelectorAll(".varianceLayers input"));
+  const varianceScale = el("varianceScale");
+  const varianceTrack = el("varianceTrack");
+  const pairedGaussian = el("pairedGaussian");
+
+  function drawPairedDistributions(t) {
+    const cells = el("pairedMoments").querySelectorAll("td");
+    el("pairedTime").textContent = t + 1;
+    el("varianceCursor").style.left = el("cursor").style.left;
+    pairedGaussian.disabled = !paths.size;
+    for (const view of [primary, partner]) {
+      const id = view.walk ? "walkHistogram" : "arHistogram";
+      drawHistogram(view, id, t, pairedGaussian.checked, el(id+"Tails"));
+    }
+    if (!paths.size) {
+      cells.forEach(cell => cell.textContent = "—");
+      el("pairedHint").textContent = "Move the roots outside the unit circle to resume.";
+      return;
+    }
+    const ar = primary.stats, walk = partner.stats;
+    const values = [ar.mean[t], 0, walk.mean[t], result.walkTheory.mean,
+                    ar.variance?.[t], result.variance, walk.variance?.[t], result.walkTheory.variance[t],
+                    ar.sd?.[t], result.sd, walk.sd?.[t], result.walkTheory.sd[t]];
+    cells.forEach((cell,i) => cell.textContent = values[i] == null ? "—" : values[i].toFixed(3));
+    el("pairedHint").textContent = "Each histogram has its own fixed value and density scales. " +
+      (paths.size <= 30 ? "Short marks show individual values. " : "") +
+      "The table includes all " + paths.size + (paths.size === 1 ? " pair." : " pairs.");
+  }
+
+  function drawVariance() {
+    if (!comparing()) return;
+    const {w,h,line,text} = surface("variancePlot");
+    const note = el("varianceNote");
+    varianceScale.disabled = varianceTrack.hidden = !paths.size;
+    const curves = [
+      [primary.stats?.variance, sample, false],
+      [paths.size ? Array(result.trace.length).fill(result.variance) : null, sample, true],
+      [partner.stats?.variance, "#c34d00", false],
+      [result?.walkTheory?.variance, "#c34d00", true]
+    ];
+    const visible = curves.filter(([values], i) => {
+      varianceLayers[i].disabled = !values;
+      return values && varianceLayers[i].checked;
+    });
+    note.textContent = paths.size === 1 ? "Add a second pair to estimate sample variance and SD." : "";
+    if (!visible.length) {
+      text(paths.size ? "Select a variance curve" : "Simulation paused", w/2,h/2);
+      return;
+    }
+
+    const log = varianceScale.value === "log";
+    const limits = varianceLimits(visible.map(([v]) => v), log);
+    if (limits.hasZero) note.textContent = "Zero variances are omitted on the logarithmic scale.";
+    if (!limits.ticks.length) {
+      text("Choose Linear to see zero values",w/2,h/2);
+      return;
+    }
+    const {ticks,low,high} = limits;
+    const X = i => 54+i*(w-70)/499;
+    const Y = value => 12+(high-(log ? Math.log10(value) : value))*(h-42)/(high-low);
+    for (const v of ticks) {
+      line([[54,Y(v)],[w-16,Y(v)]]);
+      text(v > 0 && v < .001 ? v.toExponential(0) : String(v),48,Y(v)+4,"right");
+    }
+    for (const t of [1,100,200,300,400,500]) text(t,X(t-1),h-8);
+    for (const [values,color,dashed] of visible) {
+      let segment = [];
+      function flush() {
+        if (segment.length) line(segment,color,dashed ? 2.3 : 1.5,dashed ? [7,4] : []);
+        segment = [];
+      }
+      values.forEach((v,i) => {
+        if (log && v === 0) flush();
+        else segment.push([X(i),Y(v)]);
+      });
+      flush();
+    }
+  }
+  for (const input of varianceLayers) input.onchange = drawVariance;
+  varianceScale.onchange = drawVariance;
+  pairedGaussian.onchange = drawDistribution;
+  varianceTrack.onpointerdown = event => {
+    varianceTrack.setPointerCapture(event.pointerId);
+    selectTime(event);
+  };
+  varianceTrack.onpointermove = event => {
+    if (varianceTrack.hasPointerCapture(event.pointerId)) selectTime(event);
+  };
 
   function drawDistribution() {
     const t = +timeChoice.value - 1;
-    timeChoice.disabled = gaussian.disabled = track.hidden = !hist;
+    timeChoice.disabled = gaussian.disabled = track.hidden = !paths.size;
+    partner.track.hidden = !comparing() || !paths.size;
     el("timeValue").value = t + 1;
     el("cursor").style.left = 100*t/499 + "%";
-    const {ctx,w,h,line,text} = surface("histogram");
+    if (comparing()) {
+      drawPairedDistributions(t);
+      partner.cursor.style.left = el("cursor").style.left;
+      el("pathSD").textContent = "";
+      for (const [id, sd] of [["arReadout",result?.sd],["walkReadout",result?.walkTheory?.sd[t]]]) {
+        el(id).textContent = paths.size ? "Theoretical SD at t = " + (t+1) + " · " + sd.toFixed(3) : "";
+      }
+      return;
+    }
+    el("pathSD").textContent = primary.hist ? "Theoretical SD" + (walkMode() ? " at t = " + (t+1) : "") +
+      " · " + marginal("sd",t).toFixed(3) : "";
+    if (!meanPanel.hidden) return;
+    drawHistogram(primary, "histogram", t, gaussian.checked, el("tails"));
     const cells = el("moments").querySelectorAll("td");
-    el("tails").textContent = "";
     el("sampleNote").textContent = "";
-    if (!hist) {
+    if (!primary.hist) {
       cells.forEach(cell => cell.textContent = "—");
-      text("Stationary view paused",w/2,h/2);
       return;
     }
 
     const sd = stats.sd?.[t];
-    const moments = [stats.mean[t], 0, sd == null ? null : sd*sd, result.variance, sd, result.sd];
+    const moments = [stats.mean[t], 0, sd == null ? null : sd*sd, marginal("variance",t), sd, marginal("sd",t)];
     cells.forEach((cell,i) => cell.textContent = moments[i] == null ? "—" : moments[i].toFixed(3));
-    const {limit,peak,columns} = hist;
-    const {density,outside} = columns[t];
     const rug = paths.size <= 30;
     el("sampleNote").textContent = (rug ? "Short marks show individual values. " : "") +
       (paths.size === 1 ? "Sample variance and SD need two or more paths." : "Statistics include all " + paths.size + " values.");
-    if (outside) el("tails").textContent = outside + " of " + paths.size + " values outside the histogram range.";
+  }
+
+  function drawHistogram({paths,hist,walk}, id, t, showGaussian, warning) {
+    const {ctx,w,h,line,text} = surface(id);
+    warning.textContent = "";
+    if (!hist) {
+      text("Simulation paused",w/2,h/2);
+      return;
+    }
+    const {limit,peak,columns} = hist;
+    const {density,outside} = columns[t];
+    if (outside) warning.textContent = outside + " of " + paths.size + " values outside the histogram range.";
 
     const left = 48, width = w-left-20, base = h-30;
     const X = fraction => left + fraction*width;
@@ -161,13 +490,16 @@ $(function () {
       text(y.toFixed(3),left-6,Y(y)+4,"right");
     }
     for (const x of [-1,0,1]) text((limit*x).toFixed(2),X((x+1)/2),h-6);
-    ctx.fillStyle = "#5062bf99";
-    density.forEach((v,i) => ctx.fillRect(X(i/density.length),Y(v),width/density.length-1,base-Y(v)));
-    if (gaussian.checked) {
-      const curve = result.gaussian;
-      line(curve.map((v,i) => [X(i/(curve.length-1)),Y(v)]),theory,2.5);
+    ctx.fillStyle = walk ? "#c34d0099" : "#5062bf99";
+    density.forEach((v,i) => ctx.fillRect(X(i/density.length),Y(v),width/density.length-0.5,base-Y(v)));
+    if (showGaussian) {
+      // Map the standard Gaussian supplied by R to the current walk SD.
+      const curve = walk ? result.walkTheory.gaussian : stationaryTheory().gaussian;
+      const scale = walk ? result.walkTheory.sd[t] : 1;
+      const fraction = walk ? scale / result.walkTheory.sd.at(-1) : 1;
+      line(curve.map((v,i) => [X(.5 + fraction*(i/(curve.length-1)-.5)),Y(v/scale)]),theory,2.5);
     }
-    if (rug) {
+    if (paths.size <= 30) {
       for (const path of paths.values()) {
         if (Math.abs(path[t]) > limit) continue;
         const x = X((path[t]/limit+1)/2);
@@ -177,63 +509,87 @@ $(function () {
   }
 
   function selectTime(event) {
-    const box = track.getBoundingClientRect();
+    const box = event.currentTarget.getBoundingClientRect();
     timeChoice.value = 1 + Math.round(499*(event.clientX-box.left)/box.width);
-    drawDistribution();
+    moveCursor();
   }
-  track.onpointerdown = event => {
-    track.setPointerCapture(event.pointerId);
-    selectTime(event);
-  };
-  track.onpointermove = event => {
-    if (track.hasPointerCapture(event.pointerId)) selectTime(event);
-  };
-  timeChoice.oninput = gaussian.onchange = drawDistribution;
+  function moveCursor() {
+    drawDistribution();
+    compareMoments();
+    readLesson();
+  }
+  const picker = pathPicker([primary, partner], surface, selectTime, drawPaths, selectPath);
+  timeChoice.oninput = moveCursor;
+  gaussian.onchange = drawDistribution;
 
   function drawPaths() {
     drawDistribution();
+    drawVariance();
     const count = paths.size;
     updateControls();
     el("pathCount").textContent = count + (count === 1 ? " realization" : " realizations") +
       (count ? " · Latest seed " + result.seed : "");
     pathScale.disabled = !count;
     for (const input of layers) input.disabled = !count || (input.id === "band" && count < 2);
+    el("noLayers").hidden = !count || Array.from(layers).some(input => input.checked && !input.disabled);
     el("bandHint").textContent = count === 1 ? "Add another realization to estimate the ensemble SD." : "";
     el("outside").textContent = "";
-    el("pathSD").textContent = count ? "Theoretical SD " + result.sd.toFixed(3) : "";
-    if (!count) return;
+    el("compareScale").disabled = !count;
+    const views = comparing() ? [primary, partner] : [primary];
+    if (!count) {
+      for (const view of views) {
+        const p = surface(view.id);
+        p.text("Move AR(2) roots outside the circle",p.w/2,p.h/2);
+      }
+      picker.refresh();
+      return;
+    }
 
-    const showBand = el("band").checked && stats.sd;
     const fixed = pathScale.value === "theoretical";
-    let limit = fixed ? 4 * result.sd : 0;
+    for (const view of views) {
+      const sd = view.walk ? result.walkTheory.sd.at(-1) : stationaryTheory().sd;
+      view.limit = ensembleLimit(view.paths, view.stats, sd, fixed,
+                                 el("band").checked, el("bounds").checked);
+    }
+    if (comparing() && el("compareScale").value === "shared") {
+      primary.limit = partner.limit = Math.max(primary.limit, partner.limit);
+    }
+    const warnings = [];
+    for (const view of views) {
+      const outside = drawEnsemble(view);
+      if (outside) warnings.push((view.walk ? "Random walk" : levelMode() ? "Random level" : "AR(2)") + " · " + outside +
+        (outside === 1 ? " observation outside the visible range." : " observations outside the visible range."));
+    }
+    if (warnings.length) el("outside").textContent = warnings.join(" ") + " Choose Auto to see all values.";
+    picker.refresh();
+  }
+
+  function drawEnsemble({id,paths,stats,limit,walk}) {
+    const showBand = el("band").checked && stats.sd;
     let outside = 0;
     for (const values of paths.values()) {
-      for (const value of values) {
-        if (!fixed) limit = Math.max(limit, Math.ceil(Math.abs(value)));
-        else if (Math.abs(value) > limit) outside++;
-      }
+      for (const value of values) if (Math.abs(value) > limit) outside++;
     }
-    if (outside) {
-      el("outside").textContent = outside + (outside === 1 ? " observation lies" : " observations lie") +
-        " outside the visible range. Choose Auto to see all values.";
-    }
-    if (!fixed && showBand) {
-      stats.mean.forEach((m,i) => { limit = Math.max(limit, Math.ceil(Math.abs(m) + stats.sd[i])); });
-    }
-    const plot = axes("paths", 1, 500, -limit, limit, [1, 100, 200, 300, 400, 500], true);
+    const plot = axes(id, 1, 500, -limit, limit, [1, 100, 200, 300, 400, 500], true);
     if (showBand) plot.band(stats.mean, stats.sd);
-    if (el("individual").checked) {
-      const faded = "rgba(80,98,191," + Math.min(.38, 1 / Math.sqrt(count)) + ")";
-      for (const [key, values] of paths) {
-        const latest = key === result.seed;
-        plot(values.map((v,i) => [i+1,v]), latest ? "#253786" : faded, latest ? 1.6 : 1);
+    if (el("individual").checked && !el("soloPath").checked) {
+      const faded = "rgba(80,98,191," + Math.min(.38, 1 / Math.sqrt(paths.size)) + ")";
+      for (const values of paths.values()) {
+        plot(values.map((v,i) => [i+1,v]), faded, 1);
       }
     }
     if (el("bounds").checked) {
-      for (const y of [-result.sd, result.sd]) plot([[1,y],[500,y]], theory, 2, [2,4]);
+      for (const sign of [-1,1]) {
+        const points = walk ? result.walkTheory.sd.map((sd,i) => [i+1,sign*sd])
+          : [[1,sign*stationaryTheory().sd],[500,sign*stationaryTheory().sd]];
+        // Dark edges keep the yellow dashes visible over white space too.
+        plot(points, "#283546", 5, [9,4]);
+        plot(points, "#ffed38", 3, [9,4]);
+      }
     }
     if (el("average").checked) plot(stats.mean.map((v,i) => [i+1,v]), "#c34d00", 2.3);
     if (el("zero").checked) plot([[1,0],[500,0]], "#004b40", 2, [12,5]);
+    return outside;
   }
 
   const controls = el("spectralControls");
@@ -346,7 +702,7 @@ $(function () {
       r === 1 ? "Unit roots" : "Roots inside the unit circle";
     el("spectralSummary").hidden = r <= 1;
     if (r <= 1) {
-      for (const id of ["trace","acf","spec","paths"]) {
+      for (const id of ["trace","acf","spec"]) {
         const p = surface(id);
         p.text("Stationary view paused",p.w/2,p.h/2);
       }
@@ -468,28 +824,44 @@ $(function () {
     pending = false;
     controls.disabled = !data.spectrum;
     if (!result || result.radius !== data.radius || result.angle !== data.angle ||
-        data.seed < result.seed) paths.clear();
+        data.seed < result.seed) pairs.clear();
     if (data.earlier) {
       const first = data.seed - data.earlier.length;
-      data.earlier.forEach((values,i) => paths.set(first+i, values));
+      data.earlier.forEach((ar,i) => pairs.set(first+i, {ar,walk:data.earlierWalk[i],level:data.earlierLevel[i]}));
+      delete data.earlierLevel;
+      delete data.earlierWalk;
       delete data.earlier;
     }
-    if (data.trace) paths.set(data.seed, data.trace);
+    if (data.trace) pairs.set(data.seed, {ar:data.trace, walk:data.walk, level:data.level});
     result = data;
     refreshEnsemble();
     render();
   });
+  el("restorePaths").onclick = () => {
+    el("individual").checked = true;
+    el("soloPath").checked = false;
+    drawPaths();
+    el("individual").focus();
+  };
   for (const input of layers) input.onchange = drawPaths;
-  pathScale.onchange = drawPaths;
+  el("compareScale").onchange = pathScale.onchange = drawPaths;
+  processChoice.onchange = () => {
+    showLesson(null);
+    refreshEnsemble();
+    drawPaths();
+  };
   el("clearPaths").onclick = () => {
-    paths.clear();
-    paths.set(result.seed, result.trace);
+    const latest = pairs.get(result.seed);
+    pairs.clear();
+    pairs.set(result.seed, latest);
     refreshEnsemble();
     drawPaths();
   };
   $(document).on("shiny:connected",() => send());
   radius.oninput = angle.oninput = () => send();
   el("reset").onclick = () => {
+    showLesson(null);
+    el("ensembleLessons").open = false;
     el("exercise").hidden = true;
     el("steps").replaceChildren();
     for (const button of choices) button.setAttribute("aria-pressed", "false");
@@ -499,9 +871,16 @@ $(function () {
     Object.assign(widths, defaults);
     for (const input of controls.querySelectorAll('[type="checkbox"]')) input.checked = input.defaultChecked;
     showBandwidth();
+    picker.reset();
+    processChoice.value = "ar";
+    timeMode.value = "cumulative";
+    el("compareScale").value = "independent";
+    setTab(tabs[0]);
     pathScale.value="theoretical";
     timeChoice.value = timeChoice.defaultValue;
-    gaussian.checked = true;
+    gaussian.checked = pairedGaussian.checked = true;
+    varianceScale.value = "linear";
+    for (const input of varianceLayers) input.checked = true;
     for (const input of layers) input.checked = input.defaultChecked;
     send();
   };

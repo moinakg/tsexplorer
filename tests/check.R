@@ -38,6 +38,10 @@ for (r in c(.95, 1)) {
 batch <- experiment(1.25, 60, 45L, 10)
 singles <- lapply(36:45, function(s) experiment(1.25, 60, s))
 stopifnot(identical(batch$earlier, lapply(singles[1:9], `[[`, "trace")))
+stopifnot(identical(batch$earlierWalk, lapply(singles[1:9], `[[`, "walk")))
+stopifnot(identical(batch$earlierLevel, lapply(singles[1:9], `[[`, "level")))
+batch$earlierLevel <- NULL
+batch$earlierWalk <- NULL
 batch$earlier <- NULL
 stopifnot(identical(batch, singles[[10]]))
 large <- experiment(1.05, 30, 85, 50)
@@ -47,6 +51,40 @@ stopifnot(length(large$earlier) == 49,
           identical(large$trace, experiment(1.05, 30, 85)$trace),
           is.null(experiment(1, 60, 85, 50)$earlier),
           is.null(experiment(.9, 60, 85, 50)$trace))
+# Preserve the original AR filter exactly and independently recover the
+# retained innovations from both paths, including the first walk step.
+set.seed(35)
+shocks <- rnorm(2000)
+stopifnot(identical(base$level$z, rnorm(1)),
+          identical(base$level$values, base$level$z + tail(shocks, 500)),
+          identical(base$level, near$level), !identical(base$level$z, fresh$level$z),
+          identical(base$levelTheory, fresh$levelTheory),
+          identical(large$earlierLevel[[1]], fresh$level),
+          is.null(experiment(1, 60, 35)$level),
+          is.null(experiment(.95, 60, 35)$levelTheory))
+level <- base$levelTheory
+stopifnot(level$mean == 0, level$variance == 2, level$sd == sqrt(2),
+          isTRUE(all.equal(level$gaussian, dnorm(seq(-4, 4, length.out = 201) * sqrt(2), sd = sqrt(2)))))
+legacy <- tail(as.numeric(filter(shocks, base$phi, method = "recursive")), 500)
+stopifnot(identical(base$trace, legacy),
+          isTRUE(all.equal(diff(c(0, base$walk)), tail(shocks, 500))),
+          identical(base$walk, near$walk), !identical(base$walk, fresh$walk),
+          identical(base$walkTheory, fresh$walkTheory),
+          identical(large$earlierWalk[[1]], fresh$walk),
+          identical(large$walk, experiment(1.25, 60, 85)$walk),
+          is.null(experiment(1, 60, 35)$walk),
+          is.null(experiment(.95, 60, 35)$walkTheory))
+for (t in c(1, 2, 10, 250, 500)) {
+  # The shared level contributes one to every covariance, noise only to the diagonal.
+  stopifnot(isTRUE(all.equal(level$meanVariance[t], mean(1 + diag(t)))))
+  # Cov(X_i, X_j) = min(i,j) for a unit-increment walk.
+  cov_walk <- outer(seq_len(t), seq_len(t), pmin)
+  w <- base$walkTheory
+  stopifnot(w$mean == 0, w$variance[t] == t, w$sd[t] == sqrt(t),
+            isTRUE(all.equal(w$meanVariance[t], mean(cov_walk))),
+            isTRUE(all.equal(w$gaussian / w$sd[t],
+                             dnorm(seq(-4, 4, length.out = 201) * sqrt(t), sd = sqrt(t)))))
+}
 grid <- seq(-4, 4, length.out = 201) * base$sd
 stopifnot(isTRUE(all.equal(base$gaussian, dnorm(grid, sd = base$sd))),
           identical(base$gaussian, fresh$gaussian),
@@ -57,14 +95,30 @@ if (nzchar(Sys.which("node")) && requireNamespace("jsonlite", quietly = TRUE)) {
   fixture <- rbind(c(1, 10, -4, 7), c(3, 10, 0, 8), c(8, 10, -2, 15))
   script <- tempfile(fileext = ".js")
   for (x in list(fixture, fixture[1:2, ], fixture[3, , drop = FALSE],
-                 do.call(rbind, lapply(singles, `[[`, "trace")))) {
+                 do.call(rbind, lapply(singles, `[[`, "trace")),
+                 do.call(rbind, lapply(singles, function(x) x$level$values)),
+                 do.call(rbind, lapply(singles, `[[`, "walk")))) {
     writeLines(c(readLines("www/ensemble.js"),
                  sprintf("console.log(JSON.stringify(ensembleStats(%s)));",
                          jsonlite::toJSON(x, digits = NA))), script)
     stats <- jsonlite::fromJSON(paste(system2("node", script, stdout = TRUE), collapse = ""))
     stopifnot(isTRUE(all.equal(stats$mean, colMeans(x))))
-    if (nrow(x) == 1) stopifnot(is.null(stats$sd))
-    else stopifnot(isTRUE(all.equal(stats$sd, apply(x, 2, sd))))
+    if (nrow(x) == 1) stopifnot(is.null(stats$sd), is.null(stats$variance))
+    else stopifnot(isTRUE(all.equal(stats$sd, apply(x, 2, sd))),
+                   isTRUE(all.equal(stats$variance, apply(x, 2, var))))
+  }
+  # Check the running statistics used by both time-average lessons at every cursor position.
+  for (values in list(base$trace, base$level$values)) {
+    writeLines(c(readLines("www/ergodicity.js"),
+                 sprintf("console.log(JSON.stringify(runningMoments(%s)));",
+                         jsonlite::toJSON(values, digits = NA))), script)
+    moments <- jsonlite::fromJSON(paste(system2("node", script, stdout = TRUE), collapse = ""))
+    for (i in seq_along(values)) {
+      prefix <- values[seq_len(i)]
+      stopifnot(isTRUE(all.equal(moments$mean[i], mean(prefix))),
+                isTRUE(all.equal(moments$variance[i], var(prefix))),
+                isTRUE(all.equal(moments$sd[i], sd(prefix))))
+    }
   }
   # Include both endpoints, a bin boundary and two out-of-range observations.
   writeLines(c(readLines("www/ensemble.js"),

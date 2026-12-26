@@ -1,6 +1,6 @@
 # Development status
 
-**2026-12-21 · Local AR(2) prototype · [Source baseline](https://github.com/moinakg/tsexplorer/commit/51f0623)**
+**2026-12-25 · Local AR(2) prototype · [Source baseline](https://github.com/moinakg/tsexplorer/commit/aa1cc35)**
 
 ## Current implementation
 
@@ -101,10 +101,72 @@ Physical touch and screen reader behavior remain unverified.
 
 The revised guide starts with a six-observation cycle, explains what to look for in each curve and puts the equation under Show the math behind the graph. Three optional links lead to an interactive introduction, sample plots and an R lesson. Verified the destinations, three new-tab links, keyboard operation of both disclosures and the expanded layout at 375 pixels in Chrome. The seed and six plots stayed unchanged when opening both disclosures.
 
-## Spectral density Stage 5 · Ready for review
+## Spectral density Stage 5 · Reviewed
 
 Open Try these experiments below the spectral guide. Five starting points pair a short question with controls for new samples, smoothing, Parzen versus Bartlett, marker separation and display scale. Selecting a starting point retains the seed. A root change starts a fresh ensemble. Reset clears the selection.
 
 Headless Windows Chrome verified all five presets. The raw shortcut respected the 500-path cap. All six Daniell spans preserved the 11-path ensemble and trace. Switching lag windows at M = 50 and switching scales reused the same sample. The marker exercise moved from 1.05 to 1.80 at 30°. Checked keyboard activation, the 375-pixel layout, dragging inside, radius 1 and keyboard Reset. The R suite and JS syntax checks passed. Physical touch and screen readers remain untested.
 
-Next step is learner review of the guided exercises.
+## Mean ergodicity Stage 1 · Reviewed
+
+The [accepted design](decisions/004-ergodicity.md) and [roadmap](roadmap.md) record seven stages. Path selection is available in the existing ensemble graph. Hover to preview, click to pin or choose a number. Previous, Next and Random select retained paths. Follow latest tracks new additions. Selected only changes the display while the histogram and ensemble statistics still include every path. Upper diagnostics continue to use the latest seed.
+
+- `Rscript tests/check.R`, `node tests/selection.js` and JavaScript syntax checks passed. Selection tests cover crossings, endpoints, misses and clipped segments.
+- In headless Windows Chrome with 500 paths, path 137 selected seed 171. Hover preview and click agreed on path 261, seed 295. Dragging the observation line to 500 and using the keyboard to reach 499 preserved the pin. Verified navigation, random selection, following the latest, isolation, clearing, pinning across a batch, keyboard number selection and a 375-pixel layout. Selection edits left the trace and histogram unchanged and sent no model requests.
+- Verified opening settings, radius 1.05, angle 30°, reseeding, dragging inside, radius 1 and keyboard Reset to seed 35. Dense crossings can be ambiguous, so use the numeric control for exact selection. Physical touch remains unverified.
+
+## Mean ergodicity Stage 2 · Reviewed
+
+The Ergodicity tab adds a synchronized graph of the selected running mean and the ensemble mean. The table compares time statistics with the cross-section at the cursor and the theoretical marginal moments. Cumulative and Full realization change only the selected path column. Reset opens Ensemble at observation 250.
+
+- The R suite compared all 500 prefixes against R mean, variance and SD. Node selection tests and browser script syntax checks passed.
+- In headless Windows Chrome with 11 paths and seed 37 pinned, the table at observation 250 matched independent R calculations in both modes. Verified undefined variance and SD for one value, keyboard tabs, shared cursor dragging to 500, a retained pin across reseeding, Keep latest only, 375-pixel layout, radius 1.05, angle 30°, +50, dragging inside, radius 1 and keyboard Reset. Switching tabs or modes sent no simulation requests.
+- Physical touch and screen reader testing remain outstanding.
+
+## Mean ergodicity Stage 3 · Reviewed
+
+The process selector changes the lower workspace between stationary AR(2) and a paired random walk. Both tabs use the chosen process. Theory in the table refers to the marginal distribution at the cursor. The Ergodicity tab reports the variance of the walk’s running mean separately. Both lower views pause when the AR(2) simulation pauses. The fixed walk scale uses ±4√500, so very early distributions occupy a narrow part of the histogram.
+
+- R checks confirmed exact compatibility with the previous seeded filter, paired walk increments, single versus batch output, Gaussian scaling and running mean variance against a direct covariance matrix.
+- In Windows Chrome, the 11-walk ensemble matched R at observations 1, 250 and 500. Switching processes and tabs preserved the pinned seed, observation, upper plots and model request count. Switching back reproduced the AR(2) canvases. Tested +50, Keep latest only, a 375-pixel viewport, radius 1.05, angle 30°, a drag to 0.90, radius 1 and keyboard Reset.
+
+## Mean ergodicity Stage 4 · Reviewed
+
+The tabs now sit above the path plot. Process comparison stacks paired AR(2) and random walk paths with shared hover, pin, observation cursor and layer controls. Independent limits are the default. Shared uses the wider of the two ranges. Single-process tabs retain their previous process choice.
+
+- R numerical checks, Node selection and scale tests, and browser script syntax checks passed.
+- Headless Windows Chrome verified keyboard tab selection, both scale modes, layer changes, paired preview and pin from the walk plot, synchronized cursor endpoints, a pin across reseeding, Keep latest only, 375-pixel layout, radius 1.05, angle 30°, +50, dragging inside, radius 1 and keyboard Reset. Opening theoretical limits were ±5.96 and ±89.44. Auto at radius 1.01, angle 15° and seed 35 gave ±45 and ±27. Shared used ±45 for both and switching back restored the walk view.
+
+### Blank realization plot investigation
+
+Simulating an older ensemble script without the new scale helper stopped drawing while the HTML cursor remained visible. Fresh Windows Chrome loaded correctly, so the cause in the original browser is unconfirmed. Local CSS and script URLs now include content fingerprints. If all available layers are off, Show realizations restores paths without a new simulation.
+
+Verified actual canvas pixels and no JavaScript errors on load and reload, all three tabs, +10, hide and restore, radius 1.05, angle 30°, reseeding, dragging inside, radius 1 and keyboard Reset. The user confirmed the plots returned after closing and reopening the tab.
+
+## Mean ergodicity Stage 5 · Reviewed
+
+Process comparison links two fixed-axis histograms, a moments table and a variance plot to the same observation. Sample and theoretical variance curves can be toggled independently on linear or logarithmic axes. The table includes out-of-range observations. One pair gives sample means only.
+
+- R and JavaScript tests covered sample variance, one-pair behavior and variance scales. JavaScript syntax checks passed.
+- Windows Chrome matched independent R moments for seeds 35–45 at observations 1, 250 and 500. Moving the cursor, changing tabs, toggling Gaussian overlays and changing variance display options made no simulation requests. The 500-pair check flagged one AR(2) value outside the histogram at observation 464.
+- Checked Keep latest only, a 375-pixel viewport, radius 1.05, angle 30°, +50, dragging inside the circle, radius 1 and keyboard Reset. Physical touch and screen readers remain untested.
+
+## Mean ergodicity Stage 6 · Reviewed
+
+Ensemble and Ergodicity offer Random level + noise. Each seed gives one standard normal level and 500 independent standard normal shocks shared with the AR(2) and walk. The selected level appears numerically and as a dotted line on the running mean graph. Process comparison retains its AR(2) and walk plots.
+
+- R and Node checks passed, including seeded batch equivalence, unchanged AR(2) and walk paths, Gaussian density, running mean variance against a covariance matrix and browser sample statistics.
+- Windows Chrome matched independent R values for 11 paths at observations 1, 250 and 500. Seed 37 retained its level −0.462 and 500-observation mean −0.386 through tab changes and growth to 500 paths. Switching processes preserved upper plots without simulation requests.
+- Checked Keep latest only, 375-pixel layout, radius 1.05, angle 30°, +50, dragging inside the circle, radius 1 and keyboard Reset. Reset restored seed 35 and the original canvases. Physical touch and screen readers remain untested.
+
+Theoretical ±1 SD now uses bright yellow dashes with dark edges and a matching legend. Windows Chrome verified the bounds on all three models with 500 paths, including toggling both comparison plots off and on. R and Node checks passed.
+
+## Mean ergodicity Stage 7 · Reviewed
+
+Try these ensemble experiments offers four questions with live readings, observation shortcuts and optional answers. Understanding stationarity and ergodicity explains how to read along one path and across paths. Presets change display settings locally. Learners choose when to add paths.
+
+- R and Node checks passed, including all 500 prefixes for the AR(2) and random-level paths. All browser scripts passed syntax checks.
+- Windows Chrome verified all four experiments at desktop and 375-pixel widths. Live values matched R at the observation shortcuts. Choosing lessons preserved pinned seed 37 and sent no model requests. Enter and Space activated the first experiment. The Enter simulation required including the carriage return in the browser event.
+- Checked +10, +50, path navigation, answer reveal, Keep latest only, radius 1.05, angle 30°, a drag inside the circle, radius 1 and keyboard Reset to seed 35. Physical touch and screen readers remain untested.
+
+All seven stages have been approved. Collect feedback before expanding the lesson.

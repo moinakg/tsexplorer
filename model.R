@@ -1,4 +1,6 @@
 source("R/spectral.R", local = TRUE)
+source("R/simulation.R", local = TRUE)
+source("R/ensemble.R", local = TRUE)
 
 # Unit innovation variance, with frequency in cycles per observation.
 ar2_density <- function(phi, frequency) {
@@ -32,17 +34,18 @@ experiment <- function(radius, angle, seed, count = 1L,
   result$sd <- sqrt(result$variance)
   result$gaussian <- dnorm(seq(-4, 4, length.out = 201)) / result$sd
 
-  # Keep innovations identical across parameter edits, even near the boundary.
-  n <- 500L
-  burn <- 1500L
-  simulate_path <- function(s) {
-    set.seed(s)
-    tail(as.numeric(filter(rnorm(n + burn), phi, method = "recursive")), n)
-  }
+  pairs <- lapply(seq.int(seed - count + 1L, seed), simulate_paths, phi = phi)
   if (count > 1L) {
-    result$earlier <- lapply(seq.int(seed - count + 1L, seed - 1L), simulate_path)
+    result$earlier <- lapply(pairs[-count], `[[`, "ar")
+    result$earlierLevel <- lapply(pairs[-count], `[[`, "level")
+    result$earlierWalk <- lapply(pairs[-count], `[[`, "walk")
   }
-  series <- simulate_path(seed)
+  series <- pairs[[count]]$ar
+  n <- length(series)
+  result$level <- pairs[[count]]$level
+  result$levelTheory <- level_moments(n)
+  result$walk <- pairs[[count]]$walk
+  result$walkTheory <- walk_moments(n)
   result$trace <- series
   result$acf <- as.numeric(acf(series, lag.max = 30, plot = FALSE)$acf)
   result$rho <- unname(ARMAacf(ar = phi, lag.max = 30))
