@@ -6,6 +6,10 @@ h1 {font-size:clamp(24px,3vw,34px);letter-spacing:-1px}
 h2 {font-size:17px}
 small,#seed {font-size:13px;color:#52687a}
 header small {letter-spacing:2px;color:#00726c;font-weight:600}
+.explorerTitle {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+.explorerTitle h1 {margin:4px 0}
+#upperModel {background:#ddf1ec;color:#005950;border-radius:16px;padding:4px 11px;font-size:13px;font-weight:600}
+#upperModel:empty {display:none}
 .layout,.pair {display:grid;grid-template-columns:32% minmax(0,1fr);gap:18px;margin-top:20px}
 .pair {grid-template-columns:repeat(2,minmax(0,1fr))}
 aside,.right,.overlay {background:white;padding:20px;border:1px solid #dbe3ea;border-radius:14px;min-width:0}

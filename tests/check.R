@@ -14,7 +14,7 @@ stopifnot(
   !identical(base$trace, fresh$trace),
   identical(base$rho, fresh$rho),
   identical(base$theory, fresh$theory),
-  length(base$acf) == 31, length(base$spectrum$db) == 250,
+  length(base$acf) == 31, length(base$spectrum$db) == 251,
   is.null(experiment(1, 60, 35)$trace),
   is.null(experiment(.95, 60, 35)$theory)
 )
@@ -142,7 +142,11 @@ legacy_db <- vapply(1:250, function(k) {
 }, numeric(1))
 stopifnot(identical(daniell_spectrum(base$trace, 1), raw),
           identical(power_db(daniell_spectrum(base$trace)$density), legacy_db),
-          identical(base$spectrum$db, legacy_db),
+          identical(spectral_estimate(base$trace, "daniell")$db, legacy_db),
+          identical(base$spectrum, spectral_estimate(base$trace)),
+          identical(base$spectrum$method, "parzen"), base$spectrum$bandwidth == 50,
+          identical(base$spectrum$linear, parzen_spectrum(base$trace, 50)$density),
+          spectral_estimate(base$trace[1:20])$bandwidth == 19,
           identical(raw$frequency, (1:250)/500))
 
 # Direct DFT and Parseval for both even and odd sample lengths.
@@ -229,3 +233,145 @@ nyquist <- spectral_estimate(rep(c(-1, 1), 50), "raw", 0)
 stopifnot(dc$peak == 0, is.null(dc$period), nyquist$peak == .5, nyquist$period == 2)
 message("Spectral checks passed")
 message("AR(2) checks passed")
+
+# The text fixture preserves every bit of the pre-refactor seed-35 paths
+# (commit 5ca8156, 1,500 burn-in, next draw Z after 2,000 innovations).
+original <- read.csv("tests/fixtures/seed35.csv")
+stopifnot(identical(base$trace, original$ar), identical(base$walk, original$walk),
+          identical(base$level$values, original$random_level),
+          identical(base$level$z, 0x1.959931cd100e4p-4),
+          identical(ar_simulate(base$phi, seed = 35), original$ar))
+
+pair <- function(radius, degrees) radius * exp(c(-1i, 1i) * degrees * pi / 180)
+opening <- pair(1.25, 60)
+stopifnot(isTRUE(all.equal(ar_coefficients(opening), c(.8, -.64))),
+          isTRUE(all.equal(ar_coefficients(c(1/.95, opening)), c(1.75, -1.4, .608))),
+          isTRUE(all.equal(ar_coefficients(c(1.25, -1.25)), c(0, .64))),
+          isTRUE(all.equal(ar_coefficients(rep(1.25, 2)), c(1.6, -.64))))
+for (r in c(1.25, -1.25, 1.01)) {
+  a <- ar_coefficients(r)
+  stopifnot(a == 1/r, isTRUE(all.equal(ar_acf(a), a^(0:30))),
+            isTRUE(all.equal(ar_variance(a, 2), 2/(1-a^2))),
+            ar_spectral_peaks(a)$frequency == (if (r > 0) 0 else .5))
+}
+
+# Two distinct repeated real factors can split into unmatched complex roots.
+repeated <- ar_coefficients(c(1.25, 1.25, 1.5, 1.5))
+recovered <- ar_roots(repeated)
+stopifnot(ar_stationary(recovered), all(Conj(recovered) %in% recovered),
+          max(abs(ar_coefficients(recovered) - repeated)) < 1e-10)
+
+# Check multiplicity by consuming one recovered root per supplied root.
+# Independent spectral reference uses the original lag factors directly.
+fixtures <- list(1.25, -1.25, opening, c(1.2,-1.2), c(1.1,1.8), rep(1.25,2),
+                 c(1/.95,opening), rep(1.25,3), c(1.25,1.25,1.5,1.5), c(-1.4,1.3,1.6,2),
+                 c(opening,1.4,-1.6), rep(opening,2), c(pair(1.05,30),pair(1.1,90)),
+                 c(opening,pair(1.1,90),pair(1.35,135)),
+                 unlist(lapply(c(20,50,80,110,150), function(a) pair(1.45,a))))
+for (roots in fixtures) {
+  phi <- ar_coefficients(roots)
+  recovered <- ar_roots(phi)
+  stopifnot(ar_stationary(roots), length(phi) == length(roots),
+            isTRUE(all.equal(ar_coefficients(recovered), phi, tolerance = 1e-7)))
+  for (z in roots) {
+    i <- which.min(Mod(recovered - z))
+    stopifnot(length(i) == 1, Mod(recovered[i] - z) < 1e-5)
+    recovered <- recovered[-i]
+  }
+  stopifnot(!length(recovered))
+  reference <- function(f) {
+    value <- 1
+    for (z in roots) value <- value * (1 - exp(-2i*pi*f)/z)
+    2 / Mod(value)^2
+  }
+  f <- seq(-.5,.5,length.out = 501)
+  area <- integrate(reference, -.5, .5, rel.tol = 1e-10)$value
+  stopifnot(isTRUE(all.equal(ar_density(phi, f, 2), reference(f), tolerance = 1e-9)),
+            isTRUE(all.equal(ar_variance(phi, 2), area, tolerance = 1e-9)),
+            isTRUE(all.equal(ar_acf(phi, 3), unname(ARMAacf(ar = phi, lag.max = 3)))),
+            length(ar_simulate(phi, n = 100, seed = 35)) == 100)
+}
+
+# Old analytical AR(2) peak as an oracle for the numerical search.
+ar2_peak <- function(phi) {
+  vertex <- -phi[1] * (1 - phi[2]) / (4 * phi[2])
+  acos(max(-1, min(1, vertex))) / (2 * pi)
+}
+for (radius in c(1.01,1.25,1.8)) for (angle in c(15,30,60,90,135,165)) {
+  phi <- ar_coefficients(pair(radius,angle))
+  peaks <- ar_spectral_peaks(phi)
+  stopifnot(nrow(peaks) == 1, abs(peaks$frequency - ar2_peak(phi)) < 1e-7)
+}
+# Adjacent powers can round to the same value near a true endpoint peak.
+for (a in c(1e-9, -1e-9, 1e-15, -1e-15)) {
+  weak <- ar_spectral_peaks(a)
+  stopifnot(nrow(weak) == 1, weak$frequency == (if (a > 0) 0 else .5),
+            isTRUE(all.equal(weak$density, 1/(1-abs(a))^2)))
+}
+# Weak higher lags can have both interior and endpoint maxima.
+weak <- ar_spectral_peaks(c(0, 0, 1e-9))
+stopifnot(nrow(weak) == 2, weak$frequency[1] == 0,
+          abs(weak$frequency[2] - 1/3) < 1e-8)
+edges <- ar_spectral_peaks(c(0,.64))
+stopifnot(identical(edges$frequency, c(0,.5)), is.na(edges$period[1]), edges$period[2] == 2,
+          !nrow(ar_spectral_peaks(0)), nrow(ar_spectral_peaks(ar_coefficients(rep(opening,2)))) == 1)
+for (angles in list(c(30,90), c(60,60.5))) {
+  roots <- c(pair(1.001,angles[1]), pair(1.001,angles[2]))
+  peaks <- ar_spectral_peaks(ar_coefficients(roots), 2)
+  ref <- function(f) 2 / Mod(prod(1 - exp(-2i*pi*f)/roots))^2
+  expected <- vapply(angles/360, function(f)
+    optimize(ref, f + c(-.0005,.0005), maximum = TRUE, tol = 1e-12)$maximum, numeric(1))
+  stopifnot(nrow(peaks) == 2, max(abs(peaks$frequency - expected)) < 1e-7,
+            all(peaks$period == 1/peaks$frequency),
+            isTRUE(all.equal(peaks$density, vapply(peaks$frequency, ref, numeric(1)), tolerance = 1e-7)))
+}
+
+# Longer histories must only change initialization of the AR recursion.
+before <- .Random.seed
+inputs <- paired_inputs(35, 500, 1500)
+for (burn in c(0, 1500, 3000)) {
+  extra <- paired_inputs(35, 500, burn)
+  stopifnot(identical(inputs$shocks, extra$shocks), identical(inputs$z, extra$z),
+            identical(tail(extra$history, min(burn,1500)), tail(inputs$history, min(burn,1500))))
+  for (phi in list(base$phi, .8, ar_coefficients(c(1.35,opening)))) {
+    x <- simulate_paths(35, phi, burn = burn, innovation_variance = 4)
+    stopifnot(identical(x$level, base$level), identical(x$walk, base$walk),
+              identical(x$ar, 2 * ar_simulate(phi, seed = 35, burn_in = burn)))
+  }
+}
+stopifnot(identical(before, .Random.seed))
+for (n in c(100,500,1000)) {
+  x <- simulate_paths(35, .5, n, burn = 3000)
+  stopifnot(length(x$ar) == n, length(x$walk) == n, length(x$level$values) == n,
+            identical(x$ar, ar_simulate(.5, n, 35, burn_in = 3000)),
+            identical(x$level, simulate_paths(35, base$phi, n)$level))
+}
+for (roots in list(1.001, rep(1.005,2), rep(1.01,3))) {
+  phi <- ar_coefficients(roots)
+  burn <- ar_burn_in(ar_roots(phi))
+  warm <- ar_simulate(phi, seed = 35)
+  longer <- ar_simulate(phi, seed = 35, burn_in = 2*burn)
+  stopifnot(burn > 1500, max(abs(warm - longer)) < 1e-6 * sqrt(ar_variance(phi)))
+}
+for (i in 1:49) {
+  single <- simulate_paths(35+i, large$phi)
+  stopifnot(identical(large$earlier[[i]], single$ar),
+            identical(large$earlierWalk[[i]], single$walk),
+            identical(large$earlierLevel[[i]], single$level))
+}
+
+fails <- function(expr) inherits(try(expr, silent = TRUE), "try-error")
+stopifnot(identical(ar_root_position(c(.99,1-1e-9,-1,1+1e-9,1.01)),
+                    c("inside","boundary","boundary","boundary","outside")),
+          !ar_stationary(pair(1,30)), ar_stationary(1+1e-9, tolerance = 0))
+for (z in list(0, NA_real_, Inf, NaN, numeric(), 1+1i, c(1+1i,1-1.01i)))
+  stopifnot(fails(ar_coefficients(z)))
+for (phi in list(1,-1,1.1,ar_coefficients(pair(1,60)), NA_real_, Inf, numeric(), 1i))
+  stopifnot(fails(ar_variance(phi)), fails(ar_acf(phi)), fails(ar_density(phi, .1)),
+            fails(ar_spectral_peaks(phi)), fails(ar_simulate(phi, seed = 35)))
+stopifnot(fails(ar_variance(ar_coefficients(rep(1.0001,2)))),
+          fails(ar_variance(.5, 0)), fails(ar_acf(.5, -1)), fails(ar_stationary(2,-1)),
+          fails(ar_density(.5, Inf)), fails(ar_spectral_peaks(.5, -1)),
+          fails(ar_simulate(.5, 0, 35)), fails(ar_simulate(.5, 100, 1.5)),
+          fails(ar_simulate(.5, 100, 35, burn_in = -2)))
+message("General AR(p) and paired simulation checks passed")

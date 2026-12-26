@@ -1,40 +1,29 @@
 source("R/spectral.R", local = TRUE)
-source("R/simulation.R", local = TRUE)
+source("R/ar_model.R", local = TRUE)
 source("R/ensemble.R", local = TRUE)
 
-# Unit innovation variance, with frequency in cycles per observation.
-ar2_density <- function(phi, frequency) {
-  z <- exp(-2i * pi * frequency)
-  1 / Mod(1 - phi[1] * z - phi[2] * z^2)^2
-}
-
-# For a conjugate pair phi2 < 0. Minimize the quadratic denominator
-# in cos(2*pi*f), restricting its vertex to the attainable interval.
-ar2_peak <- function(phi) {
-  vertex <- -phi[1] * (1 - phi[2]) / (4 * phi[2])
-  acos(max(-1, min(1, vertex))) / (2 * pi)
-}
+# Retain the original density entry point for AR(2) lesson callers.
+ar2_density <- ar_density
 
 # Roots of 1 - phi1*z - phi2*z^2, expressed in polar coordinates.
 # seed identifies the latest path, including for a batch.
 experiment <- function(radius, angle, seed, count = 1L,
-                       method = "daniell", bandwidth = 7L) {
+                       method = "parzen", bandwidth = NULL) {
   stopifnot(count %in% c(1L, 10L, 50L), seed >= count)
   theta <- angle * pi / 180
-  phi <- c(2 * cos(theta) / radius, -1 / radius^2)
+  phi <- ar_pair_coefficients(radius, theta)
   root <- radius * exp(1i * theta)
   result <- list(radius = radius, angle = angle, seed = seed, phi = phi,
                  rootReal = Re(root), rootImag = Im(root),
                  reciprocal = 1 / radius, frequency = theta / (2 * pi))
-  if (radius <= 1) return(result)
+  if (!ar_stationary(c(root, Conj(root)))) return(result)
 
-  # Unconditional variance for unit-variance innovations.
-  result$variance <- (1 - phi[2]) /
-    ((1 + phi[2]) * ((1 - phi[2])^2 - phi[1]^2))
+  result$variance <- ar_variance(phi)
   result$sd <- sqrt(result$variance)
   result$gaussian <- dnorm(seq(-4, 4, length.out = 201)) / result$sd
 
-  pairs <- lapply(seq.int(seed - count + 1L, seed), simulate_paths, phi = phi)
+  # Keep the original lesson's fixed history for every slider position.
+  pairs <- lapply(seq.int(seed - count + 1L, seed), simulate_paths, phi = phi, burn = 1500L)
   if (count > 1L) {
     result$earlier <- lapply(pairs[-count], `[[`, "ar")
     result$earlierLevel <- lapply(pairs[-count], `[[`, "level")
@@ -48,11 +37,12 @@ experiment <- function(radius, angle, seed, count = 1L,
   result$walkTheory <- walk_moments(n)
   result$trace <- series
   result$acf <- as.numeric(acf(series, lag.max = 30, plot = FALSE)$acf)
-  result$rho <- unname(ARMAacf(ar = phi, lag.max = 30))
+  result$rho <- ar_acf(phi)
 
-  result$theoryLinear <- ar2_density(phi, (0:500) / 1000)
+  result$theoryLinear <- ar_density(phi, (0:500) / 1000)
   result$theory <- power_db(result$theoryLinear)
-  result$peak <- ar2_peak(phi)
+  peaks <- ar_spectral_peaks(phi)
+  result$peak <- peaks$frequency[which.max(peaks$density)]
   result$peakPeriod <- spectral_period(result$peak)
   result$systemPeriod <- spectral_period(result$frequency)
   result$spectrum <- spectral_estimate(series, method, bandwidth)

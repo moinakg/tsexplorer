@@ -12,7 +12,7 @@ From the repository root in WSL2, give Codex this prompt for the first session.
 
 After reviewing a phase, use the same prompt with the next phase number. To resume unfinished work, name the same phase and ask Codex to continue from the recorded checks.
 
-- [ ] Phase 1 — Generalized AR(p) engine, explorer naming and dynamic model badge
+- [x] Phase 1 — Generalized AR(p) engine, explorer naming and dynamic model badge
 - [ ] Phase 2 — Shared factor representation
 - [ ] Phase 3 — Real roots, AR(1) and both AR(2) configurations
 - [ ] Phase 4 — AR(3) and mixed dynamics
@@ -36,13 +36,13 @@ These findings refer to [the three-process baseline](https://github.com/moinakg/
 
 ### 1. Preserve paired random inputs when burn-in changes
 
-- [ ] **Phase 1 · Reproducibility risk.** In [R/simulation.R](../../R/simulation.R), the burn-in determines which draws become retained shocks and which draw supplies Z. An adaptive burn-in could silently change both comparison processes during a root edit.
+- [x] **Phase 1 · Reproducibility risk.** In [R/simulation.R](../../R/simulation.R), the burn-in determines which draws become retained shocks and which draw supplies Z. An adaptive burn-in could silently change both comparison processes during a root edit.
 - **Check:** Hold seed 35 and length 500 fixed. Compare burn-ins of 1,500 and 3,000, then repeat with a different AR order. Compare the retained shocks, Z, walk and random-level values exactly. Only the AR output may respond to the altered filter or history.
 - **Done when** the [paired simulation requirements](#preserve-the-three-paired-processes) pass, including the original seed-35 fixture and batch equivalence.
 
 ### 2. A redundant model request drops pending batch paths
 
-- [ ] **Phase 1 · Reproduced defect.** In [www/lab.js](../../www/lab.js), a same-model request can advance the revision while a batch is in flight. The browser then ignores the batch response.
+- [x] **Phase 1 · Reproduced defect.** In [www/lab.js](../../www/lab.js), a same-model request can advance the revision while a batch is in flight. The browser then ignores the batch response.
 - **Reproduce:** Start at radius 1.05 with seed 35 alone. Delay the +50 response and click Try radius 1.05 again. The original handlers retain only seeds 35 and 85.
 - **Done when** the [request-ordering regression test](#protect-pending-batches-from-redundant-requests) retains all 51 seeds once each and stale replies cannot undo Reset or a genuine root edit.
 

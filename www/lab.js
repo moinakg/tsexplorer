@@ -3,15 +3,15 @@ $(function () {
   const radius = el("radius"), angle = el("angle"), plane = el("plane");
   const sample = "#5062bf", theory = "#007970", marker = "#bf651b";
   const grid = "#d7e1e7";
-  let seed = 35, result, dragging = false;
+  let result, dragging = false;
 
   const maxPaths = 500;
   const addButtons = document.querySelectorAll("[data-add]");
-  let revision = 0, pending = false;
+  const requests = modelRequests();
   const pathScale = el("pathScale");
   const layers = document.querySelectorAll(".layers input");
   const processChoice = document.querySelector(".processChoice select");
-  const pairs = new Map();
+  const pairs = requests.pairs;
   // Keep a stable Map for the picker. Its values reference the active paths.
   const paths = new Map();
   const comparing = () => !el("comparePanel").hidden;
@@ -111,17 +111,17 @@ $(function () {
   function updateControls() {
     const remaining = maxPaths - paths.size;
     for (const button of addButtons) {
-      button.disabled = pending || !paths.size || +button.dataset.add > remaining;
+      button.disabled = requests.pending || !paths.size || +button.dataset.add > remaining;
     }
-    for (const button of choices) button.setAttribute("aria-disabled", pending);
+    for (const button of choices) button.setAttribute("aria-disabled", requests.pending);
     for (const button of el("steps").children) {
       button.disabled = !paths.size || (button.dataset.addSample && !remaining);
-      button.setAttribute("aria-disabled", pending || button.disabled);
+      button.setAttribute("aria-disabled", requests.pending || button.disabled);
     }
-    for (const button of lessonButtons) button.disabled = pending || !paths.size;
+    for (const button of lessonButtons) button.disabled = requests.pending || !paths.size;
     for (const button of jumps) button.disabled = !paths.size;
-    processChoice.disabled = pending || !paths.size;
-    el("clearPaths").disabled = pending || paths.size < 2;
+    processChoice.disabled = requests.pending || !paths.size;
+    el("clearPaths").disabled = requests.pending || paths.size < 2;
     el("capacity").textContent = remaining === 0
       ? "Limit of " + maxPaths + " reached. Choose Keep latest only to make room."
       : remaining < 50 ? "Room for " + remaining + " more before the limit of " + maxPaths + "." : "";
@@ -596,6 +596,7 @@ $(function () {
   const option = role => controls.querySelector('[data-role="' + role + '"]');
   const method = option("method"), scale = option("scale");
   const slider = controls.querySelector('input[type="range"]');
+  const defaultMethod = method.value;
   const defaults = {raw:0, daniell:7, parzen:50, bartlett:50};
   const widths = {...defaults};
   let editTimer;
@@ -620,8 +621,8 @@ $(function () {
 
   function requestSpectrum() {
     clearTimeout(editTimer);
-    if (!pending && result?.spectrum) {
-      Shiny.setInputValue("spectralEdit", {revision,...spectrumSettings()}, {priority:"event"});
+    if (!requests.pending && result?.spectrum) {
+      Shiny.setInputValue("spectralEdit", {revision:requests.revision,...spectrumSettings()}, {priority:"event"});
     }
   }
 
@@ -674,7 +675,7 @@ $(function () {
   scale.onchange = drawSpectrum;
   for (const input of controls.querySelectorAll('[type="checkbox"]')) input.onchange = drawSpectrum;
   Shiny.addCustomMessageHandler("spectralResult", data => {
-    if (data.revision !== revision || data.method !== method.value ||
+    if (data.revision !== requests.revision || data.method !== method.value ||
         data.width !== widths[method.value]) return;
     result.spectrum = data.spectrum;
     drawSpectrum();
@@ -749,7 +750,7 @@ $(function () {
   };
   const choices = document.querySelectorAll("[data-preset]");
   function runPreset(key) {
-    if (pending) return;
+    if (requests.pending) return;
     clearTimeout(editTimer);
     const preset = presets[key];
     for (const button of choices) button.setAttribute("aria-pressed", button.dataset.preset === key);
@@ -771,7 +772,7 @@ $(function () {
     function step(label, action) {
       const button = document.createElement("button");
       button.textContent = label;
-      button.onclick = () => {if (!pending) action();};
+      button.onclick = () => {if (!requests.pending) action();};
       steps.append(button);
     }
     if (key === "noise") {
@@ -811,28 +812,19 @@ $(function () {
     button.onclick = () => runPreset(button.dataset.preset);
   }
 
-  function send(count = 1) {
+  function send(add = 0, reset = false) {
+    const request = requests.begin(+radius.value, +angle.value, add, reset);
+    if (!request) return;
     clearTimeout(editTimer);
     controls.disabled = true;
-    pending = true;
     updateControls();
     geometry();
-    Shiny.setInputValue("model",{r:+radius.value,a:+angle.value,s:seed,count,revision:++revision,...spectrumSettings()}, {priority:"event"});
+    Shiny.setInputValue("model",{...request,...spectrumSettings()}, {priority:"event"});
   }
   Shiny.addCustomMessageHandler("result", data => {
-    if (data.revision !== revision) return;
-    pending = false;
+    if (!requests.accept(data)) return;
+    el("upperModel").textContent = upperModelLabel(data.phi);
     controls.disabled = !data.spectrum;
-    if (!result || result.radius !== data.radius || result.angle !== data.angle ||
-        data.seed < result.seed) pairs.clear();
-    if (data.earlier) {
-      const first = data.seed - data.earlier.length;
-      data.earlier.forEach((ar,i) => pairs.set(first+i, {ar,walk:data.earlierWalk[i],level:data.earlierLevel[i]}));
-      delete data.earlierLevel;
-      delete data.earlierWalk;
-      delete data.earlier;
-    }
-    if (data.trace) pairs.set(data.seed, {ar:data.trace, walk:data.walk, level:data.level});
     result = data;
     refreshEnsemble();
     render();
@@ -865,8 +857,8 @@ $(function () {
     el("exercise").hidden = true;
     el("steps").replaceChildren();
     for (const button of choices) button.setAttribute("aria-pressed", "false");
-    radius.value=1.25; angle.value=60; seed=35;
-    method.value = "daniell";
+    radius.value=1.25; angle.value=60;
+    method.value = defaultMethod;
     scale.value = "db";
     Object.assign(widths, defaults);
     for (const input of controls.querySelectorAll('[type="checkbox"]')) input.checked = input.defaultChecked;
@@ -882,13 +874,12 @@ $(function () {
     varianceScale.value = "linear";
     for (const input of varianceLayers) input.checked = true;
     for (const input of layers) input.checked = input.defaultChecked;
-    send();
+    send(0, true);
   };
   for (const button of addButtons) {
     button.onclick = () => {
       const count = +button.dataset.add;
-      if (pending || !paths.size || paths.size + count > maxPaths) return;
-      seed += count;
+      if (requests.pending || !paths.size || paths.size + count > maxPaths) return;
       send(count);
     };
   }

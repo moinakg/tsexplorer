@@ -79,7 +79,9 @@ spectral_period <- function(frequency) {
 }
 
 # Prepare both display scales from one linear estimate.
-spectral_estimate <- function(x, method = "daniell", bandwidth = 7L) {
+spectral_estimate <- function(x, method = "parzen", bandwidth = NULL) {
+  if (is.null(bandwidth))
+    bandwidth <- switch(method, raw = 0L, daniell = 7L, min(50L, length(x) - 1L))
   estimate <- switch(method,
     raw = raw_periodogram(x),
     daniell = daniell_spectrum(x, bandwidth),

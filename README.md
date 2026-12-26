@@ -1,6 +1,6 @@
 # Time Series Explorer
 
-An open-source R Shiny teaching tool for exploring how a model shapes the patterns in a time series. Move a pair of AR(2) roots, compare a simulated sample with theory, then generate hundreds of paths to see how much varies by chance.
+An open-source R Shiny teaching tool for exploring how a model shapes the patterns in a time series. In **Stochastic Process Explorer**, move a pair of AR(2) roots in **Root Geometry**, compare a simulated sample with theory, then generate hundreds of paths to see how much varies by chance.
 
 ## Run locally
 
@@ -87,22 +87,24 @@ Every observation has the same population mean (0) and variance (2). Two observa
 
 The model is a zero-mean Gaussian AR(2) with unit innovation variance. The points are roots of the lag polynomial 1 − φ₁z − φ₂z². At or inside the unit circle, stationary simulations and diagnostics pause. The root radius is rounded to hundredths and the angle to degrees.
 
-The simulator discards 1,500 burn-in observations. The upper realization plot shows the first 120 retained observations. Diagnostics use all 500. Spectra use cycles per observation and two-sided normalization, displaying the nonnegative half without doubling. The raw and Daniell estimates omit zero frequency. The default averages up to seven bins in linear power before conversion to dB.
+The simulator discards 1,500 burn-in observations. The upper realization plot shows the first 120 retained observations. Diagnostics use all 500. Spectra use cycles per observation and two-sided normalization, displaying the nonnegative half without doubling. The raw and Daniell estimates omit zero frequency. Startup and Reset use the Parzen window with maximum lag 50. The Daniell window starts at seven bins. Smoothing uses linear power before conversion to dB.
 
 ## Development and checks
 
 | File | Responsibility |
 | --- | --- |
 | [app.R](app.R) | Shiny UI and session coordination |
-| [model.R](model.R) | AR(2) model, theoretical moments and diagnostics |
-| [R/simulation.R](R/simulation.R) | Seeded AR(2), random walk and random-level simulation |
+| [model.R](model.R) | AR(2) lesson and diagnostic coordination |
+| [R/ar_model.R](R/ar_model.R) | Finite AR coefficients, roots, stationarity, variance, ACF, simulation and spectra |
+| [R/simulation.R](R/simulation.R) | Seeded AR(p), random walk and random-level simulation |
 | [R/ensemble.R](R/ensemble.R) | Random walk and random-level marginal and running mean theory |
 | [R/spectral.R](R/spectral.R) | Reusable spectral estimators |
 | [www/lab.js](www/lab.js) and [www/lab.css](www/lab.css) | Canvas rendering, controls and layout |
+| [www/model-requests.js](www/model-requests.js) | Model revisions, pending batches and upper model label |
 | [www/ensemble.js](www/ensemble.js) | Cross-sectional statistics and histograms |
 | [www/ergodicity.js](www/ergodicity.js) | Path selection, highlighting and running sample moments |
 
-`Rscript tests/check.R` runs numerical tests and compares browser ensemble calculations with R when Node.js and jsonlite are available. With Node.js installed, run `node tests/selection.js` for path selection checks. Node.js is optional for running the app.
+`Rscript tests/check.R` runs numerical tests and compares browser ensemble calculations with R when Node.js and jsonlite are available. With Node.js installed, run `node tests/selection.js` and `node tests/request-ordering.js` for path selection, model labels and delayed replies. Node.js is optional for running the app.
 
 ## Planned lessons
 
