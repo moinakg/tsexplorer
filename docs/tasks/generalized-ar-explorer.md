@@ -227,7 +227,7 @@ Work through 3B.1–3B.5 in order. Keep the app runnable after each increment. W
 
 #### 3B.1 — Editor state and drag lifecycle
 
-- [ ] Add a shared `cancelDrag()` in [roots.js](../../www/roots.js). Clear preview ownership before releasing pointer capture and restore controls from committed factors. Keep [lab.js](../../www/lab.js) responsible for model commits and requests.
+- [x] Add a shared `cancelDrag()` in [roots.js](../../www/roots.js). Clear preview ownership before releasing pointer capture and restore controls from committed factors. Keep [lab.js](../../www/lab.js) responsible for model commits and requests.
 - Capture the new control value before restoring the controls. Apply it to the committed model so unrelated preview values cannot leak into the edit. Cancel active drags on slider or numeric edits, sign or configuration changes, presets, Reset and programmatic factor replacement.
 - **Check** — Reproduce B from the opening pair. Expect one slider request at 1.05 and the committed 60° angle. Late move, release and capture-loss events must have no effect. Verify ordinary dragging still submits once on release and cancellation submits nothing.
 

@@ -40,10 +40,19 @@ function createRootEditor(el, surface, factors, commit, colors) {
     return [{id:pair?.id ?? "A", type:"complex_pair", radius:+radius.value, angle_degrees:+angle.value}];
   }
 
-  function setPair(r, degrees = angle.value) {
+  function cancelDrag() {
+    if (!drag) return;
+    const {pointerId} = drag;
+    // Release can trigger lostpointercapture. Disown the preview first.
     drag = null;
+    if (plane.hasPointerCapture(pointerId)) plane.releasePointerCapture(pointerId);
+    draw();
+  }
+
+  function setPair(r, degrees) {
+    cancelDrag();
     radius.value = r;
-    angle.value = degrees;
+    if (degrees !== undefined) angle.value = degrees;
     return readPair();
   }
 
@@ -109,13 +118,18 @@ function createRootEditor(el, surface, factors, commit, colors) {
     commit(next);
   };
   plane.onpointercancel = plane.onlostpointercapture = event => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    drag = null;
-    draw();
+    if (drag?.pointerId === event.pointerId) cancelDrag();
   };
-  radius.oninput = angle.oninput = () => commit(readPair());
+  for (const input of [radius, angle]) {
+    input.oninput = () => {
+      const value = input.value;
+      cancelDrag();
+      input.value = value;
+      commit(readPair());
+    };
+  }
   el("closer").onclick = () => commit(setPair(1.05));
-  return {draw, readPair, setPair};
+  return {draw, readPair, setPair, cancelDrag};
 }
 
 function rootEquation(phi) {

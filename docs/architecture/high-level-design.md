@@ -30,7 +30,7 @@ Validation and numerical failures carry the request revision, category and a mes
 
 [model.R](../../model.R) returns frequency, period and reciprocal references keyed by factor ID, including when simulation pauses. [www/roots.js](../../www/roots.js) normalizes scalar coefficients and positions to arrays, draws the ordered factors and formats root rows and the recurrence. Coincident roots keep separate table rows. The spectrum draws one line per distinct nonnegative system frequency. An absent reference is unavailable, while a frequency of zero has no finite period.
 
-Drawing and hit testing use the same scale on both axes. The editor previews the conjugate pair locally, commits once on pointer release and discards a canceled drag. [www/lab.js](../../www/lab.js) owns the committed model and sends edits through the existing request controller. Only the conjugate pair is editable in 3A. Real-root rendering is exercised through fixtures.
+Drawing and hit testing use the same scale on both axes. The editor previews the conjugate pair locally, commits once on pointer release and discards a canceled drag. [www/lab.js](../../www/lab.js) owns the committed model and sends edits through the existing request controller. When an edit interrupts a drag, the editor clears preview ownership before releasing pointer capture and redraws the committed factors. A slider saves its new value first and then reapplies only that value. Presets, Reset and accepted factor replacements also cancel active previews. Late pointer events cannot commit a canceled edit. Only the conjugate pair is editable in 3B.1. Real-root rendering is exercised through fixtures.
 
 ### Finite AR engine
 

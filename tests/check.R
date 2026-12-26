@@ -502,3 +502,10 @@ paused <- ask(factors = list(real_factor("Z",-1)))
 stopifnot(is.null(paused$trace), paused$systems[[1]]$frequency == .5,
           paused$systems[[1]]$reciprocal == -1, paused$positions == "boundary")
 message("Ordered root display references passed")
+
+# A radius edit during a (1, 90°) preview keeps the committed angle and seed.
+radius_edit <- ask(factors = list(pair_factor(1.05, 60)))
+stopifnot(radius_edit$stationary, radius_edit$seed == 35,
+          isTRUE(all.equal(radius_edit$phi, c(1/1.05, -1/1.05^2))),
+          radius_edit$systems[[1]]$frequency == 1/6,
+          identical(radius_edit$trace, near$trace))

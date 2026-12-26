@@ -1,12 +1,22 @@
 # Development status
 
-**2026-12-26 · Local AR(2) editor · [Source baseline](https://github.com/moinakg/tsexplorer/commit/21eccc4)**
+**2026-12-26 · Local AR(2) editor · [Source baseline](https://github.com/moinakg/tsexplorer/commit/b38c602)**
 
 ## Current implementation
 
 The prototype links a conjugate root pair, simulated realization, ACF and spectrum. Start in [app.R](../app.R) for Shiny coordination, [model.R](../model.R) for calculations and [lab.js](../www/lab.js) for interaction. The real-data lesson, recipe exchange and hosted deployment are planned.
 
-## Generalized AR(p) Phase 3A · Ready for review
+## Generalized AR(p) Phase 3B.1 · Ready for review
+
+Fast-forwarded from 46c8ce2 to b38c602. The opening pair and controls are unchanged. [Root editing](architecture/high-level-design.md#root-rendering) now cancels a drag when another edit or an accepted model reply replaces the preview. The controller still owns requests.
+
+- The new regression test first reproduced the incorrect 90° angle in a radius request. After the fix, the radius and angle sliders, shortcut, preset, accepted reply, pointer cancellation and capture loss passed in `node tests/root-rendering.js`. The baseline and final runs of that suite, `Rscript tests/check.R`, `node tests/request-ordering.js` and `node tests/selection.js` passed. Changed scripts passed syntax checks and `git diff --check`.
+- Ran `bash run.sh` and verified a connected Windows Chrome session. During a captured drag to radius 1.00 and 90°, dispatching a radius slider input sent exactly one request at 1.05 and 60°. Late movement, release and capture loss had no effect. Capture loss alone restored 1.25 and 60° with no request. Ordinary release sent one request at 1.00 and 90°.
+- All 51 browser snapshots matched the previous baseline, including the opening coefficients, linked plots, angle 30°, reseeding, ensemble and display changes, guided exercises, boundary crossing and Reset. Physical touch and screen readers remain untested.
+
+Stop for review. Phase 3B remains open. The next increment is 3B.2, the configuration selector and pair-only guards. Numeric and sign inputs follow in 3B.3. Full control-to-server round trips remain scheduled for 3B.5.
+
+## Generalized AR(p) Phase 3A · Reviewed
 
 The working tree started clean at 21eccc4, with the application at dcc28f3. [www/roots.js](../www/roots.js) handles root drawing, hit testing, pair input and root readouts. The visible controls are unchanged. The controller retains ownership of model requests. Root and spectrum rows follow the accepted factors, preserving signed coefficients, lag indices, repeated roots and scalar AR(1) replies. See the [rendering design](architecture/high-level-design.md#root-rendering).
 
@@ -15,8 +25,6 @@ The working tree started clean at 21eccc4, with the application at dcc28f3. [www
 - Additional Chrome checks observed zero requests during each drag and one on release for both upper and lower handles. One ArrowRight change produced one request. Injected real-factor fixtures in a disposable browser session showed signed ±1.25 AR(1) roots, opposite and repeated AR(2) roots, correct badges and rows, paused unit and inside states, and successful Reset without JavaScript errors or nonfinite coordinates.
 - Review fixes passed the suites above and all 51 Chrome baseline comparisons. The Two markers preset starts at 30°. After a manual change to 72°, radius steps to 1.50, 1.80 and 1.05 kept the system frequency at 0.2000. A mixed Chrome fixture confirmed the revised heading distinguishes signed real reciprocals (−0.8000) from conjugate-pair magnitudes (0.8000 each). Reset restored the pair-only heading.
 - Physical touch and screen readers remain untested. Real roots are fixtures only. The broader Phase 3 checklist remains open. The spectral debounce issue remains scheduled for 3E.
-
-Stop for review. The next proposed increment is 3B, the configuration selector and single-real-root controls.
 
 ## Generalized AR(p) Phase 2 · Reviewed
 

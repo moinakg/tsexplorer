@@ -159,4 +159,65 @@ show(fixtures.single);
 assert.equal(el("reciprocalLabel").textContent,"Reciprocal 1/z");
 show(fixtures.pair);
 assert.equal(el("reciprocalLabel").textContent,"Absolute reciprocal |1/z|");
+
+// Competing controls must edit the committed pair, even when capture loss
+// fires synchronously during release.
+const plane = el("plane");
+let captured;
+plane.setPointerCapture = id => { captured = id; };
+plane.hasPointerCapture = id => captured === id;
+plane.releasePointerCapture = id => {
+  assert.equal(captured,id);
+  captured = null;
+  plane.onlostpointercapture({pointerId:id});
+};
+const start = {button:0,pointerId:7,clientX:200+75*1.25/2,
+               clientY:150-75*1.25*Math.sin(Math.PI/3)};
+function preview() {
+  plane.onpointerdown(start);
+  plane.onpointermove({...start,clientX:200,clientY:75});
+  assert.equal(+el("radius").value,1);
+  assert.equal(+el("angle").value,90);
+}
+function checkRestored(count,r,a) {
+  plane.onpointermove({...start,clientX:200,clientY:90});
+  plane.onpointerup(start);
+  plane.onlostpointercapture(start);
+  assert.equal(sent.length,count);
+  assert.equal(captured,null);
+  assert.equal(+el("radius").value,r);
+  assert.equal(+el("angle").value,a);
+}
+for (const [control,r,a] of [["radius",1.05,60],["angle",1.25,30],["closer",1.05,60]]) {
+  const count = sent.length;
+  preview();
+  if (control === "closer") el(control).onclick();
+  else {
+    el(control).value = control === "radius" ? r : a;
+    el(control).oninput();
+  }
+  assert.equal(sent.length,count+1);
+  assert.equal(sent.at(-1).factors[0].angle_degrees,a);
+  assert.equal(sent.at(-1).factors[0].radius,r);
+  checkRestored(count+1,r,a);
+  show(fixtures.pair);
+}
+for (const event of ["onpointercancel","onlostpointercapture"]) {
+  const count = sent.length;
+  preview();
+  if (event === "onlostpointercapture") captured = null;
+  plane[event](start);
+  checkRestored(count,1.25,60);
+}
+// A preset replaces the preview. An accepted reply also ends a new drag
+// started while the request was in flight.
+const beforePreset = sent.length;
+preview();
+exercise.onclick();
+checkRestored(beforePreset+1,1.05,30);
+plane.onpointerdown({...start,clientX:200+75*1.05*Math.cos(Math.PI/6),clientY:150-75*1.05/2});
+plane.onpointermove({...start,clientX:200,clientY:75});
+assert.equal(captured,start.pointerId);
+handlers.result({...fixtures.initial,revision:sent.at(-1).revision});
+checkRestored(beforePreset+1,1.05,30);
 console.log("Root, spectrum, marker exercise, paused rendering and pointer checks passed");

@@ -832,6 +832,7 @@ $(function () {
       return;
     }
     result = normalizeRootResult(data);
+    editor.cancelDrag();
     model.factors = result.factors;
     el("upperModel").textContent = upperModelLabel(result.phi);
     controls.disabled = !result.spectrum;
