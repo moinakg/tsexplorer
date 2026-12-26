@@ -55,10 +55,33 @@ ar_spectral_peaks(phi, innovation_variance = 1)
 - **Root recovery.** Use `polyroot(c(1, -phi))` where appropriate. Classify outside, boundary and inside separately with a documented tolerance. Retain supplied roots for classification and editing when available. Repeated roots can split numerically during recovery.
 - **Variance and ACF.** Solve the Yule–Walker system for γ(0)…γ(p). Use γ(0) = Σ φⱼγ(j) + σ² and γ(k) = Σ φⱼγ(|k−j|) for k = 1…p, summing over j = 1…p. Check conditioning, finiteness and positive variance. Use `stats::ARMAacf` for theoretical correlations. Skip stationary calculations for invalid configurations and preserve any separate nonstationary lesson.
 - **Density.** Evaluate f(ν) = σ² / |1 − Σ φₖ exp(−2πiνk)|². Retain two-sided normalization, display 0 to 0.5 cycles per observation without doubling and convert linear power to dB only for display. Reuse [R/spectral.R](../../R/spectral.R).
-- **Simulation.** Preserve recursive filtering, batch equivalence, configurable sample length and innovation variance. Capture the original 500-point, 1,500-burn-in, seed-35 fixture before refactoring. Keep retained innovations aligned during edits. If near-unit or repeated roots need more burn-in, prepend deterministic history without shifting the existing innovations. Document numerical limits and test convergence.
+- **Simulation.** Keep recursive filtering and configurable sample length and innovation variance in the engine. Preserve the 500-observation AR(2) interface, all existing Shiny message fields and the upper plots for the latest AR(2) realization. Defer the factor editor and higher-order UI to later phases.
 - **Peaks.** Find candidate local maxima on a dense grid, refine with bounded optimization, check both endpoints against their neighborhoods and deduplicate within a documented tolerance. Return frequencies, periods and linear densities, with no finite period at zero. Test close peaks and document resolution limits. Preserve the old analytical AR(2) peak as a test oracle. Adapt the collection to the current single-peak UI until Phase 7.
 
-**Acceptance** — Existing AR(2) tests and browser behavior pass unchanged. Validate orders 1–4 and selected higher orders, polynomial signs, round trips with multiplicity, repeated roots, variance and spectral integration. Check invalid and boundary inputs. Report any differences from the captured baseline.
+### Preserve the three paired processes
+
+Use [commit 5ca81563](https://github.com/moinakg/tsexplorer/commit/5ca81563eaf0d732c5f0a623dd278b936b8b64be) and [decision 004](../decisions/004-ergodicity.md) as the regression baseline. Inspect [R/simulation.R](../../R/simulation.R) and [R/ensemble.R](../../R/ensemble.R) before changing the engine.
+
+1. Capture the opening fixture before refactoring. With seed 35, the original code draws 2,000 standard Gaussian shocks, filters them with coefficients (0.8, −0.64), discards the first 1,500 outputs and retains 500 observations. The next independent Gaussian draw is the path level Z. Preserve all three baseline paths and Z exactly.
+2. Separate random input generation from AR filtering. For each seed, share the retained unit Gaussian shocks across the AR process, the zero-start random walk and the random-level process. The walk accumulates only retained shocks. The random-level process adds one fixed Z to those same shocks. Apply any AR-specific innovation scaling only to the AR inputs.
+3. For a fixed seed and sample length, changing coefficients, root configuration, order or burn-in must leave the retained shocks, Z, walk and random-level values unchanged. If adaptive burn-in needs extra history, prepend deterministic shocks without shifting the retained draws or Z. Document numerical limits and test convergence near repeated and near-unit roots.
+4. Keep batches deterministic. Every path and level in a batch must equal the corresponding single-seed result. Preserve the latest path as the source of the upper diagnostics.
+
+### Protect pending batches from redundant requests
+
+Fix the request-ordering bug in [lab.js](../../www/lab.js). Starting with one path at radius 1.05 and seed 35, click **+50**, then **Try radius 1.05** again before the batch returns. The redundant single-path request can supersede the batch and leave only seeds 35 and 85.
+
+- Suppress redundant model updates without dropping intentional batch additions. Keep revision checks for stale responses.
+- Define cancellation behavior for Reset and genuine model changes. A late response must never repopulate an obsolete ensemble or overwrite the new selection.
+- Add a deterministic regression test with delayed responses. The unchanged-model case must retain all 51 seeds from 35 through 85 exactly once, with seed 85 latest. Also test Reset and an actual model change while a batch is pending.
+
+### Phase 1 acceptance
+
+- Preserve the original AR(2) results and interactions apart from the batch fix. Validate orders 1–4 and selected higher orders, polynomial signs, round trips with multiplicity, repeated roots, variance, spectral integration, invalid inputs and boundary cases.
+- Add regression tests for the seed-35 fixture, paired-input invariants across models and burn-in lengths, configurable sample length and batch equivalence for all three processes.
+- Run `Rscript tests/check.R`, `node tests/selection.js`, the new request-ordering test and `node --check` on each browser script. Record the exact commands and results.
+- In the running app, verify all three processes across Ensemble, Ergodicity and Process comparison where applicable. Check selection, pinning across additions, Follow latest, +10, +50, Keep latest only, guided experiments, boundary transitions and Reset. Confirm lower-view switches preserve the latest upper AR(2) plots.
+- Report any baseline differences and skipped checks. Update [development status](../development-status.md) and stop for review before Phase 2. Do not commit or push implementation changes unless requested.
 
 ## Phase 2 — Shared factor representation
 
